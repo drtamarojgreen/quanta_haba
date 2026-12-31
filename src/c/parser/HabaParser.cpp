@@ -1,6 +1,5 @@
 #include "HabaParser.h"
 #include "StringUtils.h"
-#include <regex>
 #include <sstream>
 #include <vector>
 
@@ -14,6 +13,20 @@ std::string trim(const std::string& str) {
     }
     size_t last = str.find_last_not_of(whitespace);
     return str.substr(first, (last - first + 1));
+}
+
+// Text between the first `<tag>` and the first `</tag>` after it (like the non-greedy
+// `<tag>([\s\S]*?)</tag>` search it replaces). std::regex evaluates such patterns recursively,
+// about one stack frame per character, which overflowed the stack on large documents.
+bool section(const std::string& text, const char* tag, std::string& out) {
+    const std::string open = std::string("<") + tag + ">", close = std::string("</") + tag + ">";
+    size_t a = text.find(open);
+    if (a == std::string::npos) return false;
+    a += open.size();
+    size_t b = text.find(close, a);
+    if (b == std::string::npos) return false;
+    out = text.substr(a, b - a);
+    return true;
 }
 
 // Helper function to split a string by a delimiter
@@ -30,50 +43,28 @@ std::vector<std::string> split(const std::string& str, char delimiter) {
 
 HabaData HabaParser::parse(const std::string& raw_text) {
     HabaData data;
-    std::smatch match;
+    std::string block;
 
     // Extract content layer
-    std::regex content_regex("<content_layer>([\\s\\S]*?)</content_layer>", std::regex::ECMAScript | std::regex::multiline);
-    if (std::regex_search(raw_text, match, content_regex) && match.size() > 1) {
-        data.content = trim(match[1].str());
+    if (section(raw_text, "content_layer", block)) {
+        data.content = trim(block);
     }
 
     // Extract presentation layer
-    std::regex presentation_regex("<presentation_layer>([\\s\\S]*?)</presentation_layer>", std::regex::ECMAScript | std::regex::multiline);
-    if (std::regex_search(raw_text, match, presentation_regex) && match.size() > 1) {
-        std::string presentation_text = match[1].str();
-
-        // Extract containers
-        std::smatch containers_match;
-        std::regex containers_regex("<containers>([\\s\\S]*?)</containers>", std::regex::ECMAScript | std::regex::multiline);
-        std::vector<std::string> containers;
-        if (std::regex_search(presentation_text, containers_match, containers_regex) && containers_match.size() > 1) {
-            std::string containers_block = trim(containers_match[1].str());
-            auto lines = split(containers_block, '\n');
-            for(const auto& line : lines) {
+    std::string presentation_text;
+    if (section(raw_text, "presentation_layer", presentation_text)) {
+        auto nonEmptyLines = [](const std::string& b) {
+            std::vector<std::string> out;
+            for (const auto& line : split(trim(b), '\n')) {
                 std::string trimmed_line = trim(line);
-                if (!trimmed_line.empty()) {
-                    containers.push_back(trimmed_line);
-                }
+                if (!trimmed_line.empty()) out.push_back(trimmed_line);
             }
-        }
-
-        // Extract styles
-        std::smatch styles_match;
-        std::regex styles_regex("<styles>([\\s\\S]*?)</styles>", std::regex::ECMAScript | std::regex::multiline);
-        std::vector<std::string> styles;
-        if (std::regex_search(presentation_text, styles_match, styles_regex) && styles_match.size() > 1) {
-            std::string styles_block = trim(styles_match[1].str());
-            auto lines = split(styles_block, '\n');
-            for(const auto& line : lines) {
-                std::string trimmed_line = trim(line);
-                if (!trimmed_line.empty()) {
-                    styles.push_back(trimmed_line);
-                }
-            }
-        }
-
-        // Match containers and styles by order
+            return out;
+        };
+        // Extract containers and styles, matched by order
+        std::vector<std::string> containers, styles;
+        if (section(presentation_text, "containers", block)) containers = nonEmptyLines(block);
+        if (section(presentation_text, "styles", block)) styles = nonEmptyLines(block);
         for (size_t i = 0; i < containers.size(); ++i) {
             std::string style = (i < styles.size()) ? styles[i] : "";
             data.presentation_items.emplace_back(containers[i], style);
@@ -81,15 +72,13 @@ HabaData HabaParser::parse(const std::string& raw_text) {
     }
 
     // Extract script layer
-    std::regex script_regex("<script_layer>([\\s\\S]*?)</script_layer>", std::regex::ECMAScript | std::regex::multiline);
-    if (std::regex_search(raw_text, match, script_regex) && match.size() > 1) {
-        data.script = trim(match[1].str());
+    if (section(raw_text, "script_layer", block)) {
+        data.script = trim(block);
     }
 
     // Extract to_do layer
-    std::regex todo_regex("<to_do>([\\s\\S]*?)</to_do>", std::regex::ECMAScript | std::regex::multiline);
-    if (std::regex_search(raw_text, match, todo_regex) && match.size() > 1) {
-        data.to_do = trim(match[1].str());
+    if (section(raw_text, "to_do", block)) {
+        data.to_do = trim(block);
     }
 
     return data;

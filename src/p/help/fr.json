@@ -1,0 +1,56 @@
+{
+ "@language": "Français",
+ "@note": "Help topics shown by Help ▸ Help Contents… in every editor. Lines starting with '## ' are subheadings.",
+ "topics": [
+  {
+   "id": "getting_started",
+   "title": "Prise en main",
+   "body": "L'Éditeur Haba crée des présentations structurées (.haba) et des documents 2D, 3D et d'animation (.habab).\n\n## Créer et ouvrir des documents\n• Fichier ▸ Nouveau… (Ctrl+N) demande le type : Présentation, Graphisme 2D, Modèle 3D, Animation 2D ou Animation 3D.\n• Fichier ▸ Ouvrir… (Ctrl+O) ouvre les présentations .haba et les documents graphiques .habab.\n• Fichier ▸ Enregistrer (Ctrl+S) et Enregistrer sous… (Ctrl+Shift+S) écrivent le document actif.\n\n## Espaces de travail\n• Affichage ▸ Éditeur de présentation affiche l'espace de travail .haba.\n• Affichage ▸ Éditeur graphique (2D / 3D) affiche le document graphique ouvert.\n• La barre de titre indique le nom du document, son type et * en cas de modifications non enregistrées.\n\n## Obtenir de l'aide\n• Aide ▸ Sommaire de l'aide… (F1) ouvre cette fenêtre ; saisissez un mot dans le champ de recherche pour trouver un sujet.\n• Aide ▸ Raccourcis clavier liste tous les raccourcis."
+  },
+  {
+   "id": "presentation",
+   "title": "Éditeur de présentation",
+   "body": "Un document .haba comporte quatre calques : contenu, présentation (conteneurs associés aux styles dans l'ordre), script et tâches.\n\n## Édition\n• Modifiez le document à gauche ; l'Aperçu WYSIWYG se met à jour pendant la saisie.\n• Le Calque de script en dessous reflète la <script_layer> du document.\n• Mettre à jour l'aperçu rafraîchit l'aperçu immédiatement.\n\n## Panneaux\n• Structure des symboles liste les fonctions, classes et variables du script.\n• Explorateur TODO liste les commentaires // TODO: du script.\n• Sortie console affiche les messages de l'éditeur et de ses outils.\n• Tâches à traiter rassemble les éléments TODO en tâches.\n\n## Plus\n• Édition ▸ Rechercher… (Ctrl+F) cherche dans le texte (éditeur C++).\n• Édition ▸ Enregistrer une macro / Lire la macro rejouent le texte saisi (éditeur C++).\n• Outils ▸ Exécuter le script exécute le calque de script dans un navigateur et recueille sa sortie console (éditeur Python).\n• Exporter ▸ Exporter en HTML écrit une page web du document."
+  },
+  {
+   "id": "modeling",
+   "title": "Modélisation et sculpture 3D",
+   "body": "## Objets\n• Ajouter ▾ insère un cube, un plan, une sphère UV, une icosphère, un cylindre, un cône ou un tore, ou importe un fichier OBJ.\n• Dupliquer, Supprimer, Subdiviser, Lisser et Image agissent sur la sélection.\n• Les champs Transformation fixent position, rotation et échelle ; appuyez sur Entrée pour appliquer.\n• Matériau fixe la couleur de base, la rugosité, l'aspect métallique et l'émission.\n\n## Affichage\n• Faites glisser avec le bouton du milieu ou le bouton droit pour orbiter, Maj+glisser pour déplacer la vue, la molette pour zoomer.\n• F cadre la sélection. Ombrage bascule entre Solide, Éclairé et Normales ; Filaire et Grille activent les superpositions.\n\n## Sculpture\n• Tab bascule entre les modes Objet et Sculpture.\n• Choisissez un pinceau (Dessin, Gonfler, Lisser, Aplatir, Pincer, Saisir, Pli) et faites glisser sur le maillage.\n• [ et ] changent le rayon du pinceau ; maintenez Ctrl pour l'inverser. Symétrie X reflète les traits.\n• Subdivisez d'abord le maillage pour plus de détail. Chaque trait est une étape d'annulation."
+  },
+  {
+   "id": "drawing",
+   "title": "Dessin 2D",
+   "body": "## Outils\n• Sélection : cliquez sur une forme pour la sélectionner et faites-la glisser pour la déplacer. Les flèches la décalent (Maj : 10 unités).\n• Rectangle, Ellipse, Ligne et Plume : faites glisser sur la page pour dessiner.\n• Polygone : cliquez pour ajouter des points ; double-clic ou Entrée pour fermer, Échap pour annuler.\n\n## Style\n• Remplissage et Contour choisissent les couleurs ; « aucun » les désactive. Le champ d'épaisseur fixe la largeur du contour et Opacité la transparence.\n• Modifier le style modifie aussi les formes sélectionnées.\n\n## Calques et canevas\n• Calques (haut en premier) : + ajoute, − supprime, Afficher/Masquer et Verrouiller agissent sur le calque actif. On ne peut pas dessiner sur un calque verrouillé ou masqué.\n• Le panneau Forme modifie décalage, rotation et échelle, et monte, descend, duplique ou supprime les formes.\n• Canevas fixe la taille de la page et la couleur de fond. La molette zoome ; Ajuster et 100% réinitialisent la vue."
+  },
+  {
+   "id": "selection",
+   "title": "Sélection d'objets et menus contextuels",
+   "body": "## Sélectionner plusieurs objets\n• Maj+clic ou Ctrl+clic ajoute ou retire un objet (en 2D : avec l'outil Sélection).\n• Faites glisser sur un espace vide pour tracer un cadre de sélection (3D : objets dont l'origine est à l'intérieur ; 2D : formes touchées par le cadre). Maintenez Maj ou Ctrl (2D : Ctrl) pour ajouter à la sélection.\n• Ctrl+A sélectionne tout. Un clic sur un espace vide efface la sélection.\n• L'outliner 3D accepte aussi Ctrl+clic et Maj+clic.\n• Supprimer, dupliquer, déplacer, décaler, masquer, couleur, subdiviser, lisser et clés s'appliquent à tous les objets sélectionnés. Les champs de transformation affichent l'objet actif et modifient tous les objets sélectionnés de la même valeur.\n\n## Menus contextuels\n• Un clic droit sur un objet ou une forme ouvre son menu ; il est d'abord sélectionné s'il ne l'était pas.\n• Un clic droit sur un espace vide ouvre le menu de la scène (ajouter des objets, tout sélectionner, tout cadrer).\n• En mode Sculpture, le menu contextuel choisit le pinceau.\n• L'outliner et la liste des calques ont leurs propres menus. Un glisser avec le bouton droit fait toujours orbiter (3D) ou défiler (2D).\n\n## Position du curseur\n• Le coin supérieur droit de la vue affiche la position sous le curseur : X et Z sur la grille en 3D, pixels du canevas en 2D."
+  },
+  {
+   "id": "animation",
+   "title": "Animation",
+   "body": "Les documents Animation 2D et 3D ont une ligne de temps sous la vue.\n\n## Ligne de temps\n• Faites glisser sur la bande ou utilisez les boutons pour changer d'image ; ▶ lance la lecture et Boucle répète la plage.\n• Début, Fin et i/s fixent la plage d'images et la vitesse de lecture.\n\n## Images clés\n• ◆ Clé enregistre la pose de la sélection à l'image courante ; ✕ Clé supprime les clés de cette image.\n• La liste d'interpolation choisit le passage entre les clés suivantes : Palier, Linéaire, Adouci ou Lisser.\n• Modifier une valeur animée met automatiquement à jour sa clé à l'image courante.\n• 3D : ◆ Caméra enregistre la caméra de rendu utilisée par Rendu d'animation.\n• 2D : Pelure d'oignon affiche les images voisines hors lecture."
+  },
+  {
+   "id": "rendering",
+   "title": "Rendu et exportation",
+   "body": "## Images\n• Rendu… (Fichier ▸ Rendu d'image…) calcule l'image courante. En 3D, il utilise le lancer de rayons multithread avec échantillons, rebonds de réflexion, occlusion ambiante et un sol facultatif avec ombres.\n• La visionneuse enregistre le résultat en PNG.\n\n## Animations\n• Fichier ▸ Rendu d'animation… écrit un PNG par image dans un dossier ; les images 3D peuvent être rendues par lancer de rayons.\n• Le rendu s'exécute en arrière-plan : la boîte de dialogue affiche la progression et permet d'annuler.\n\n## Échanges\n• Fichier ▸ Importer OBJ… / Exporter OBJ… échangent des maillages avec d'autres outils 3D.\n• Exporter ▸ Exporter en HTML transforme une présentation en page web (le contenu est écrit en HTML).\n• L'outil en ligne de commande habab-tool crée, inspecte, rend et convertit les fichiers .habab."
+  },
+  {
+   "id": "shortcuts",
+   "title": "Raccourcis clavier",
+   "body": "Sur macOS, utilisez ⌘ à la place de Ctrl.\n\n## Fichiers\n• Ctrl+N  Nouveau document\n• Ctrl+O  Ouvrir\n• Ctrl+S  Enregistrer        Ctrl+Shift+S  Enregistrer sous\n• Ctrl+,  Paramètres\n• F1  Aide\n\n## Édition\n• Ctrl+Z  Annuler        Ctrl+Y / Ctrl+Shift+Z  Rétablir\n• Ctrl+F  Rechercher dans la présentation (éditeur C++)\n• Ctrl+A  Tout sélectionner (texte, ou objets dans une vue)\n\n## Vues\n• Ctrl+D  Dupliquer        Suppr  Supprimer la sélection\n• F  Cadrer la sélection (3D)        Tab  Mode Objet / Sculpture (3D)\n• [ et ]  Taille du pinceau (3D)        Flèches  Décaler (2D, Maj : 10 unités)\n• Entrée / Échap  Fermer / annuler un polygone (2D)\n\n## Menus\n• F10 ouvre la barre de menus ; Alt+lettre ouvre un menu.\n• Tab / Maj+Tab ou ← / → changent de menu, ↑ / ↓ choisissent, Entrée exécute, Échap ferme."
+  },
+  {
+   "id": "tools",
+   "title": "Assistant LLM, profils et Git",
+   "body": "## Assistant LLM\n• Modèles externes liste les profils OAuth de oauth_profiles.json dans le dossier de configuration de QuantaHaba ; choisissez-y le profil actif.\n• Assistant LLM ▸ Lancer la démo du modèle envoie chaque ligne « TODO: » de la présentation au modèle et la marque « DONE: » avec la réponse.\n\n## Menu Outils\n• Informations sur le document résume le document actif.\n• État Git, Indexer le fichier courant (Git), Commit Git… et Journal Git agissent sur le dépôt qui contient le fichier ouvert."
+  },
+  {
+   "id": "settings",
+   "title": "Thèmes et langues",
+   "body": "## Paramètres\n• Fichier ▸ Paramètres… (Ctrl+,) choisit le thème de couleurs (Serre, Classique, Sombre, Contraste élevé) et la langue de l'interface (English, Español, Français, Deutsch, 日本語).\n• Les changements s'appliquent immédiatement ; les documents ouverts, y compris les modifications non enregistrées, sont conservés.\n• Les préférences sont enregistrées dans ~/.quanta_haba/settings.json et partagées par les éditeurs C++ et Python."
+  }
+ ]
+}

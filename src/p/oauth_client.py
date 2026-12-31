@@ -7,7 +7,6 @@ authenticating with external language model providers.
 
 import webbrowser
 import requests
-from requests_oauthlib import OAuth2Session
 import os
 import threading
 import json
@@ -16,9 +15,27 @@ import hashlib
 import secrets
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
-import keyring
+try:
+    import keyring
+except ImportError:  # the editor works without it; storing sign-in tokens reports the missing package
+    class _MissingKeyring:
+        def __getattr__(self, name):
+            def unavailable(*args, **kwargs):
+                raise RuntimeError("secure token storage needs the keyring package (pip install keyring)")
+            return unavailable
+    keyring = _MissingKeyring()
 import time
 from datetime import datetime, timedelta
+
+
+def OAuth2Session(*args, **kwargs):
+    """requests_oauthlib.OAuth2Session, imported on first use: the editor starts without the package
+    and only signing in to an external model needs it."""
+    try:
+        from requests_oauthlib import OAuth2Session as session_class
+    except ImportError as exc:
+        raise RuntimeError("OAuth sign-in needs the requests-oauthlib package (pip install requests-oauthlib)") from exc
+    return session_class(*args, **kwargs)
 
 
 class OAuth2CallbackHandler(BaseHTTPRequestHandler):

@@ -1,0 +1,56 @@
+{
+ "@language": "Deutsch",
+ "@note": "Help topics shown by Help ▸ Help Contents… in every editor. Lines starting with '## ' are subheadings.",
+ "topics": [
+  {
+   "id": "getting_started",
+   "title": "Erste Schritte",
+   "body": "Der Haba-Editor erstellt strukturierte Präsentationen (.haba) sowie 2D-, 3D- und Animationsdokumente (.habab).\n\n## Dokumente erstellen und öffnen\n• Datei ▸ Neu… (Strg+N) fragt nach der Art: Präsentation, 2D-Grafik, 3D-Modell, 2D-Animation oder 3D-Animation.\n• Datei ▸ Öffnen… (Strg+O) öffnet .haba-Präsentationen und .habab-Grafikdokumente.\n• Datei ▸ Speichern (Strg+S) und Speichern unter… (Strg+Umschalt+S) schreiben das aktive Dokument.\n\n## Arbeitsbereiche\n• Ansicht ▸ Präsentationseditor zeigt den .haba-Arbeitsbereich.\n• Ansicht ▸ Grafikeditor (2D / 3D) zeigt das geöffnete Grafikdokument.\n• Die Titelleiste zeigt den Dokumentnamen, seine Art und * bei ungespeicherten Änderungen.\n\n## Hilfe erhalten\n• Hilfe ▸ Hilfethemen… (F1) öffnet dieses Fenster; tippen Sie in das Suchfeld, um ein Thema zu finden.\n• Hilfe ▸ Tastenkürzel listet alle Tastenkürzel auf."
+  },
+  {
+   "id": "presentation",
+   "title": "Präsentationseditor",
+   "body": "Ein .haba-Dokument hat vier Ebenen: Inhalt, Präsentation (Container werden der Reihe nach mit Stilen verbunden), Skript und Aufgaben.\n\n## Bearbeiten\n• Bearbeiten Sie das Dokument links; die WYSIWYG-Vorschau aktualisiert sich beim Tippen.\n• Die Skriptebene darunter spiegelt die <script_layer> des Dokuments.\n• Vorschau aktualisieren erneuert die Vorschau sofort.\n\n## Bereiche\n• Symbolübersicht listet die Funktionen, Klassen und Variablen des Skripts.\n• TODO-Explorer listet die // TODO:-Kommentare des Skripts.\n• Konsolenausgabe zeigt Meldungen des Editors und seiner Werkzeuge.\n• Offene Aufgaben sammelt die TODO-Einträge als Aufgaben.\n\n## Weiteres\n• Bearbeiten ▸ Suchen… (Strg+F) durchsucht den Text (C++-Editor).\n• Bearbeiten ▸ Makro aufzeichnen / Makro abspielen wiederholen getippten Text (C++-Editor).\n• Werkzeuge ▸ Skript ausführen führt die Skriptebene in einem Browser aus und sammelt die Konsolenausgabe (Python-Editor).\n• Exportieren ▸ Als HTML exportieren schreibt eine Webseite des Dokuments."
+  },
+  {
+   "id": "modeling",
+   "title": "3D-Modellierung und Sculpting",
+   "body": "## Objekte\n• Hinzufügen ▾ fügt Würfel, Ebene, UV-Kugel, Ikosphäre, Zylinder, Kegel oder Torus ein oder importiert eine OBJ-Datei.\n• Duplizieren, Löschen, Unterteilen, Glätten und Bild wirken auf die Auswahl.\n• Die Felder unter Transformation setzen Position, Drehung und Skalierung; Eingabe übernimmt.\n• Material setzt Grundfarbe, Rauheit, Metallisch und Emission.\n\n## Ansicht\n• Ziehen mit der mittleren oder rechten Maustaste dreht die Ansicht, Umschalt+Ziehen verschiebt, das Mausrad zoomt.\n• F rahmt die Auswahl ein. Schattierung wechselt zwischen Volumen, Beleuchtet und Normalen; Gitter und Raster schalten Überlagerungen.\n\n## Sculpting\n• Tab wechselt zwischen Objekt- und Modellieren-Modus.\n• Wählen Sie einen Pinsel (Zeichnen, Aufblasen, Glätten, Abflachen, Kneifen, Greifen, Falte) und ziehen Sie über das Netz.\n• [ und ] ändern den Pinselradius; Strg gedrückt halten kehrt den Pinsel um. X-Symmetrie spiegelt die Striche.\n• Unterteilen Sie das Netz zuerst für feinere Details. Jeder Strich ist ein Rückgängig-Schritt."
+  },
+  {
+   "id": "drawing",
+   "title": "2D-Zeichnen",
+   "body": "## Werkzeuge\n• Auswählen: Klicken Sie auf eine Form, um sie auszuwählen, und ziehen Sie sie zum Verschieben. Pfeiltasten verschieben schrittweise (Umschalt: 10 Einheiten).\n• Rechteck, Ellipse, Linie und Stift: auf der Seite ziehen, um zu zeichnen.\n• Polygon: klicken, um Punkte hinzuzufügen; Doppelklick oder Eingabe schließt, Esc bricht ab.\n\n## Stil\n• Füllung und Kontur wählen Farben; „keine“ schaltet sie ab. Das Breitenfeld setzt die Konturbreite, Deckkraft die Transparenz.\n• Eine Stiländerung ändert auch die ausgewählten Formen.\n\n## Ebenen und Leinwand\n• Ebenen (oberste zuerst): + fügt hinzu, − löscht, Ein/Aus und Sperren wirken auf die aktive Ebene. Auf gesperrten oder ausgeblendeten Ebenen kann nicht gezeichnet werden.\n• Der Bereich Form bearbeitet Versatz, Drehung und Skalierung und hebt, senkt, dupliziert oder löscht Formen.\n• Leinwand setzt Seitengröße und Hintergrundfarbe. Das Mausrad zoomt; Einpassen und 100% setzen die Ansicht zurück."
+  },
+  {
+   "id": "selection",
+   "title": "Objekte auswählen und Kontextmenüs",
+   "body": "## Mehrere Objekte auswählen\n• Umschalt+Klick oder Strg+Klick fügt ein Objekt hinzu oder entfernt es (in 2D: mit dem Auswahlwerkzeug).\n• Ziehen auf einer freien Fläche zeichnet einen Auswahlrahmen (3D: Objekte, deren Ursprung darin liegt; 2D: Formen, die der Rahmen berührt). Umschalt oder Strg (2D: Strg) halten, um zur Auswahl hinzuzufügen.\n• Strg+A wählt alles aus. Ein Klick auf eine freie Fläche hebt die Auswahl auf.\n• Die 3D-Gliederung akzeptiert ebenfalls Strg+Klick und Umschalt+Klick.\n• Löschen, Duplizieren, Verschieben, Ausblenden, Farbe, Unterteilen, Glätten und Keyframes gelten für alle ausgewählten Objekte. Die Transformationsfelder zeigen das aktive Objekt und ändern alle ausgewählten Objekte um denselben Betrag.\n\n## Kontextmenüs\n• Rechtsklick auf ein Objekt oder eine Form öffnet dessen Menü; es wird zuvor ausgewählt, falls nötig.\n• Rechtsklick auf eine freie Fläche öffnet das Szenenmenü (Objekte hinzufügen, alles auswählen, alles einpassen).\n• Im Modellieren-Modus wählt das Kontextmenü den Pinsel.\n• Gliederung und Ebenenliste haben eigene Menüs. Ziehen mit der rechten Maustaste dreht (3D) bzw. verschiebt (2D) weiterhin die Ansicht.\n\n## Cursorposition\n• Die rechte obere Ecke der Ansicht zeigt die Position unter dem Cursor: X und Z auf dem Bodenraster in 3D, Leinwandpixel in 2D."
+  },
+  {
+   "id": "animation",
+   "title": "Animation",
+   "body": "2D- und 3D-Animationsdokumente haben unter der Ansicht eine Zeitleiste.\n\n## Zeitleiste\n• Ziehen Sie über den Streifen oder nutzen Sie die Schaltflächen, um das Bild zu wechseln; ▶ spielt ab, Schleife wiederholt den Bereich.\n• Start, Ende und FPS legen Bildbereich und Wiedergabegeschwindigkeit fest.\n\n## Keyframes\n• ◆ Key speichert die Pose der Auswahl im aktuellen Bild; ✕ Key entfernt die Keys dort.\n• Die Interpolationsliste bestimmt den Übergang der nächsten Keys: Stufe, Linear, Weich oder Glätten.\n• Das Bearbeiten eines animierten Werts aktualisiert seinen Key im aktuellen Bild automatisch.\n• 3D: ◆ Kamera speichert die Renderkamera für „Animation rendern“.\n• 2D: Zwiebelschicht zeigt die benachbarten Bilder, solange nicht abgespielt wird."
+  },
+  {
+   "id": "rendering",
+   "title": "Rendern und Export",
+   "body": "## Bilder\n• Rendern… (Datei ▸ Bild rendern…) rendert das aktuelle Bild. 3D nutzt den Multithread-Raytracer mit Samples, Reflexionsstufen, Umgebungsverdeckung und optionaler Bodenebene mit Schatten.\n• Der Bildbetrachter speichert das Ergebnis als PNG.\n\n## Animationen\n• Datei ▸ Animation rendern… schreibt ein PNG pro Bild in einen Ordner; 3D-Bilder können per Raytracing entstehen.\n• Das Rendern läuft im Hintergrund: Der Dialog zeigt den Fortschritt und kann abbrechen.\n\n## Austausch\n• Datei ▸ OBJ importieren… / OBJ exportieren… tauschen Netze mit anderen 3D-Werkzeugen aus.\n• Exportieren ▸ Als HTML exportieren macht aus einer Präsentation eine Webseite (der Inhalt wird als HTML geschrieben).\n• Das Kommandozeilenprogramm habab-tool erstellt, prüft, rendert und konvertiert .habab-Dateien."
+  },
+  {
+   "id": "shortcuts",
+   "title": "Tastenkürzel",
+   "body": "Unter macOS ⌘ statt Strg verwenden.\n\n## Dateien\n• Strg+N  Neues Dokument\n• Strg+O  Öffnen\n• Strg+S  Speichern        Strg+Umschalt+S  Speichern unter\n• Strg+,  Einstellungen\n• F1  Hilfe\n\n## Bearbeiten\n• Strg+Z  Rückgängig        Strg+Y / Strg+Umschalt+Z  Wiederholen\n• Strg+F  In der Präsentation suchen (C++-Editor)\n• Strg+A  Alles auswählen (Text oder Objekte in einer Ansicht)\n\n## Ansichten\n• Strg+D  Duplizieren        Entf  Auswahl löschen\n• F  Auswahl einpassen (3D)        Tab  Objekt-/Modellieren-Modus (3D)\n• [ und ]  Pinselgröße (3D)        Pfeiltasten  Verschieben (2D, Umschalt: 10 Einheiten)\n• Eingabe / Esc  Polygon schließen / abbrechen (2D)\n\n## Menüs\n• F10 öffnet die Menüleiste; Alt+Buchstabe öffnet ein Menü.\n• Tab / Umschalt+Tab oder ← / → wechseln das Menü, ↑ / ↓ wählen, Eingabe führt aus, Esc schließt."
+  },
+  {
+   "id": "tools",
+   "title": "LLM-Assistent, Profile und Git",
+   "body": "## LLM-Assistent\n• Externe Modelle listet die OAuth-Profile aus oauth_profiles.json im QuantaHaba-Konfigurationsordner; dort wählen Sie das aktive Profil.\n• LLM-Assistent ▸ Modell-Demo ausführen sendet jede „TODO:“-Zeile der Präsentation an das Modell und markiert sie mit der Antwort als „DONE:“.\n\n## Menü Werkzeuge\n• Dokumentinformationen fasst das aktive Dokument zusammen.\n• Git-Status, Aktuelle Datei in Git vormerken, Git-Commit… und Git-Protokoll arbeiten mit dem Repository, das die geöffnete Datei enthält."
+  },
+  {
+   "id": "settings",
+   "title": "Designs und Sprachen",
+   "body": "## Einstellungen\n• Datei ▸ Einstellungen… (Strg+,) wählt das Farbdesign (Gewächshaus, Klassisch, Dunkel, Hoher Kontrast) und die Sprache der Oberfläche (English, Español, Français, Deutsch, 日本語).\n• Änderungen gelten sofort; geöffnete Dokumente einschließlich ungespeicherter Änderungen bleiben erhalten.\n• Die Einstellungen liegen in ~/.quanta_haba/settings.json und werden von C++- und Python-Editor gemeinsam genutzt."
+  }
+ ]
+}

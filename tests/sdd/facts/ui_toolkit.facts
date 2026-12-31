@@ -1,0 +1,7 @@
+Situation: Native Widget Toolkit
+# src/c/ui, exercised with the headless backend (no display, no third-party libraries)
+Is toolkit_headless_operational = true
+Is menu_keyboard_navigation_operational = true
+Is menu_tab_cycles_menus = true
+Is list_multi_selection_operational = true
+Is text_editing_undo_operational = true

@@ -7,12 +7,6 @@ import io
 # Add the root directory to the path to allow imports from src
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-# Mock selenium and its submodules to avoid import errors in a test environment
-selenium_mock = MagicMock()
-sys.modules['selenium'] = selenium_mock
-sys.modules['selenium.webdriver'] = MagicMock()
-sys.modules['selenium.webdriver.firefox'] = MagicMock()
-sys.modules['selenium.webdriver.firefox.options'] = MagicMock()
 
 # We need to import the cli_runner module to test its main function
 from src.p import cli_runner

@@ -14,7 +14,7 @@ This document tracks realistic, implementation-ready enhancements based on the c
 ## 2) Priority Enhancements (Next 30–60 days)
 
 ### P1 — Reliability and Guardrails
-1. Add explicit dependency preflight checks for Selenium/Firefox/geckodriver and emit actionable startup diagnostics.
+1. ~~Add dependency preflight checks for Selenium/Firefox/geckodriver~~ — done differently: Run Script now uses a JavaScript runtime (Node.js, Bun or Deno) and reports clearly when none is installed.
 2. Improve parser diagnostics (line/column + section context) for malformed `.haba` files.
 3. Add structured error types in script runner (`timeout`, `driver_missing`, `runtime_error`) instead of generic strings.
 4. Validate OAuth profile fields before saving configs and include schema versioning.

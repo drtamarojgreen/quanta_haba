@@ -6,7 +6,8 @@
 std::vector<Symbol> findSymbols(const std::string& scriptContent) {
     std::vector<Symbol> symbols;
     // Combined regex to find all symbol types at once.
-    std::regex symbolRegex(R"(function\s+([a-zA-Z0-9_]+)\s*\(|(?:var|let|const)\s+([a-zA-Z0-9_]+))");
+    // Functions, variables and classes (as the Python editor's JavaScript outline).
+    std::regex symbolRegex(R"(function\s+([a-zA-Z0-9_]+)\s*\(|(?:var|let|const)\s+([a-zA-Z0-9_]+)|\bclass\s+([A-Za-z_][A-Za-z0-9_]*))");
 
     std::stringstream ss(scriptContent);
     std::string line;
@@ -25,6 +26,8 @@ std::vector<Symbol> findSymbols(const std::string& scriptContent) {
                 symbols.push_back({match[1].str(), "function", lineNum});
             } else if (match[2].matched) {
                 symbols.push_back({match[2].str(), "variable", lineNum});
+            } else if (match[3].matched) {
+                symbols.push_back({match[3].str(), "class", lineNum});
             }
         }
         lineNum++;

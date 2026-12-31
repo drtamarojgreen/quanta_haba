@@ -1,0 +1,12 @@
+Situation: Internationalisation
+# src/p/locales/*.json, shared by the Python and C++ editors
+Is catalog_languages = es fr de ja
+Is catalogs_share_message_ids = true
+Is catalog_placeholders_preserved = true
+Is catalogs_have_no_empty_translations = true
+Is cpp_runtime_translation_operational = true
+Is settings_round_trip_operational = true
+# Help ▸ Help Contents… (src/p/help/*.json, every editor)
+Is help_topics_translated = true
+Is help_menu_in_every_editor = true
+Is help_shipped_by_installers = true

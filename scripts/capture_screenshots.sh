@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# capture_screenshots.sh - regenerates the README screenshots in docs/images from the C++ editor.
+#
+# Usage: scripts/capture_screenshots.sh [BUILD_DIR]      (default: src/c/build)
+#
+# Needs a running X display (DISPLAY), xdotool and ImageMagick's `import`, and a build with
+# gui_editor and habab-tool. Each shot starts the editor with a throw-away HOME (so your own
+# settings are never read or changed), sends keys only to the editor's window, and captures
+# just that window. Do not use the mouse while it runs.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUILD="$(cd "${1:-$ROOT/src/c/build}" && pwd)"
+OUT="$ROOT/docs/images"
+EDITOR="$BUILD/gui_editor"
+TOOL="$BUILD/habab-tool"
+W=1280 H=760
+for need in xdotool import; do command -v "$need" >/dev/null || { echo "missing: $need" >&2; exit 1; }; done
+[ -x "$EDITOR" ] && [ -x "$TOOL" ] || { echo "build gui_editor and habab-tool in $BUILD first" >&2; exit 1; }
+[ -n "${DISPLAY:-}" ] || { echo "DISPLAY is not set" >&2; exit 1; }
+
+WORK="$(mktemp -d)"
+PID=""
+WIN=""
+cleanup() { [ -n "$PID" ] && kill "$PID" 2>/dev/null || true; rm -rf "$WORK"; }
+trap cleanup EXIT
+mkdir -p "$OUT"
+
+# start <file> <theme> <language>: runs the editor and waits for its window.
+start() {
+    local home="$WORK/home-$RANDOM"
+    mkdir -p "$home/.quanta_haba"
+    printf '{"theme": "%s", "language": "%s"}\n' "$2" "$3" > "$home/.quanta_haba/settings.json"
+    (cd "$home" && HOME="$home" exec "$EDITOR" "$1") > /dev/null 2>&1 &
+    PID=$!
+    WIN=""
+    for _ in $(seq 1 100); do
+        WIN="$(xdotool search --onlyvisible --pid "$PID" 2>/dev/null | head -n1 || true)"
+        [ -n "$WIN" ] && break
+        sleep 0.1
+    done
+    [ -n "$WIN" ] || { echo "the editor window did not appear" >&2; exit 1; }
+    xdotool windowmove "$WIN" 0 0 windowsize "$WIN" "$W" "$H"
+    sleep 1.2
+}
+
+stop() { kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true; PID=""; }
+key() { xdotool key --window "$WIN" "$@"; sleep 0.3; }                 # only this window gets the keys
+move() { xdotool mousemove --window "$WIN" "$1" "$2"; sleep 0.2; }
+click() { move "$1" "$2"; xdotool click "${3:-1}"; sleep 0.5; }
+drag() {  # drag x0 y0 x1 y1 [button]
+    move "$1" "$2"; xdotool mousedown "${5:-1}"
+    for i in 1 2 3 4 5 6 7 8; do
+        xdotool mousemove --window "$WIN" $(( $1 + ($3 - $1) * i / 8 )) $(( $2 + ($4 - $2) * i / 8 )); sleep 0.04
+    done
+    xdotool mouseup "${5:-1}"; sleep 0.5
+}
+shot() { import -window "$WIN" "$OUT/$1"; echo "wrote docs/images/$1"; }
+
+"$TOOL" new 3d "$WORK/scene.habab" --demo > /dev/null
+"$TOOL" new anim2d "$WORK/motion.habab" --demo > /dev/null
+"$TOOL" new anim3d "$WORK/animation.habab" --demo > /dev/null
+
+# 1. Presentation workspace with the demo document (live styled preview, script layer).
+start "$ROOT/demo.haba" greenhouse en
+shot demo_screenshot.png
+stop
+
+# 2. 3D modeling: box selection of the whole scene, right-click item menu, grid location readout.
+start "$WORK/scene.habab" greenhouse en
+drag 20 80 960 700          # rubber band over every object
+click 480 400 3             # right click on the selection: the item menu
+move 470 390                # keep the pointer over the viewport for the location readout
+shot editor_3d.png
+key Escape
+stop
+
+# 3. 2D animation: at frame 30 with onion skins, shapes selected with Ctrl+A, and the timeline.
+start "$WORK/motion.habab" greenhouse en
+click 430 646               # the timeline's frame field
+key ctrl+a
+xdotool type --window "$WIN" 30; key Return
+click 500 120               # focus the canvas (empty area)
+key ctrl+a
+move 700 300
+shot editor_2d_animation.png
+stop
+
+# 4. Live settings: the 3D animation workspace in the Dark theme and Japanese.
+start "$WORK/animation.habab" dark ja
+click 480 400               # select the object under the cursor
+move 700 300
+shot editor_dark_ja.png
+stop

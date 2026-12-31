@@ -1,0 +1,8 @@
+Situation: Graphics Engine
+# libhabagfx (multithreaded C++17 engine shared by every editor)
+Is engine_multithreaded = true
+Is viewport_render_operational = true
+Is raytrace_deterministic = true
+Is vector_render_operational = true
+Is multi_selection_highlight_operational = true
+Is engine_rejects_invalid_arguments = true

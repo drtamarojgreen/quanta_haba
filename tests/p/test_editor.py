@@ -27,7 +27,8 @@ class TestLintJavaScriptText(unittest.TestCase):
         """Test that trailing whitespace is correctly identified."""
         self.mock_text_widget.get.return_value = "const x = 10;  "
         lint_javascript_text(self.mock_text_widget)
-        self.mock_text_widget.tag_add.assert_called_with("trailing_whitespace", "1.14", "1.16")
+        # Tk columns are 0-based: the two spaces after "const x = 10;" are columns 13 and 14.
+        self.mock_text_widget.tag_add.assert_any_call("trailing_whitespace", "1.13", "1.15")
 
     def test_use_of_var(self):
         """Test that 'var' keyword usage is identified."""
@@ -40,7 +41,8 @@ class TestLintJavaScriptText(unittest.TestCase):
         long_line = "a" * 81
         self.mock_text_widget.get.return_value = long_line
         lint_javascript_text(self.mock_text_widget)
-        self.mock_text_widget.tag_add.assert_called_with("long_line", "1.0", f"1.{len(long_line)}")
+        # assert_any_call: the line also lacks a semicolon, which is tagged after it.
+        self.mock_text_widget.tag_add.assert_any_call("long_line", "1.0", f"1.{len(long_line)}")
 
     def test_missing_semicolon(self):
         """Test that a missing semicolon is identified."""
@@ -85,7 +87,7 @@ class TestLintJavaScriptTextBDD(unittest.TestCase):
         lint_javascript_text(self.mock_text_widget)
 
         # Then
-        expected_call = {'tag': 'use_of_double_equals', 'start': '1.7', 'end': '1.9'}
+        expected_call = {'tag': 'use_of_double_equals', 'start': '1.6', 'end': '1.8'}  # code[6:8] == "=="
         self.assertIn(expected_call, self.calls)
 
     def test_scenario_many_parameters_in_function(self):
@@ -104,7 +106,8 @@ class TestLintJavaScriptTextBDD(unittest.TestCase):
         lint_javascript_text(self.mock_text_widget)
 
         # Then
-        expected_call = {'tag': 'many_parameters', 'start': '1.0', 'end': '1.44'}
+        # The tag covers the signature "function tooManyParams(a, b, c, d, e, f)" (40 characters).
+        expected_call = {'tag': 'many_parameters', 'start': '1.0', 'end': '1.40'}
         self.assertIn(expected_call, self.calls)
 
     def test_scenario_clean_code(self):

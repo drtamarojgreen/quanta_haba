@@ -1,0 +1,5 @@
+Situation: Theme Parity
+# src/c/app/ThemeTable.inc is generated from src/p/themes.py (scripts/gen_theme_table.py)
+Is theme_keys_match = true
+Is theme_colours_match = true
+Is default_theme_matches = true

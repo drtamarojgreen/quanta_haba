@@ -20,17 +20,62 @@ try:
     from .haba_parser import HabaParser, HabaData
     from .components import SymbolOutlinePanel, TodoExplorerPanel
     from .script_runner import ScriptRunner
+    from .linter import analyze_javascript_line, lint_javascript_text  # re-exported
     from .html_exporter import HtmlExporter
     from .oauth_client import OAuthClient
     from .config_manager import ConfigManager
+    from . import habagfx
+    from .new_file_dialog import ask_new_document_kind
+    from . import i18n, themes
+    from .i18n import tr, N_
+    from .settings import Settings
+    from .settings_dialog import SettingsDialog
 except ImportError:
     from menu import MenuBar
     from haba_parser import HabaParser, HabaData
     from components import SymbolOutlinePanel, TodoExplorerPanel
     from script_runner import ScriptRunner
+    from linter import analyze_javascript_line, lint_javascript_text  # re-exported
     from html_exporter import HtmlExporter
     from oauth_client import OAuthClient
     from config_manager import ConfigManager
+    import habagfx
+    from new_file_dialog import ask_new_document_kind
+    import i18n
+    import themes
+    from i18n import tr, N_
+    from settings import Settings
+    from settings_dialog import SettingsDialog
+
+# habagfx.DOC_TYPE_NAMES values, translated for display.
+_TRANSLATABLE = (N_("2D"), N_("3D"), N_("2D Animation"), N_("3D Animation"), N_("Graphics"))
+
+# Document kinds offered by File > New (see new_file_dialog.py)
+GRAPHICS_KIND_TO_DOC_TYPE = {
+    "2d": habagfx.DOC_2D,
+    "3d": habagfx.DOC_3D,
+    "anim2d": habagfx.DOC_ANIM2D,
+    "anim3d": habagfx.DOC_ANIM3D,
+}
+
+PRESENTATION_TEMPLATE = """<content_layer>
+New Presentation
+</content_layer>
+<presentation_layer>
+    <containers>
+        h1
+    </containers>
+    <styles>
+        color: '#357438'; font-size: '26px'
+    </styles>
+</presentation_layer>
+<script_layer>
+// TODO: Add interactivity
+</script_layer>
+<to_do>
+1. Write the content.
+</to_do>
+"""
 
 
 class QuantaDemoWindow(tk.Toplevel):
@@ -569,58 +614,6 @@ class QuantaDemoWindow(tk.Toplevel):
 
 # --- HabaEditor and other classes remain unchanged for now ---
 
-def analyze_javascript_line(line, i):
-    """
-    Analyzes a single line of JavaScript for linting issues.
-    Exposed for headless testing.
-    """
-    issues = []
-    line_num = i + 1
-
-    if len(line) > 80:
-        issues.append(("long_line", f"{line_num}.0", f"{line_num}.{len(line)}"))
-
-    match = re.search(r'(\s+)$', line)
-    if match:
-        start_pos = match.start(1)
-        issues.append(("trailing_whitespace", f"{line_num}.{start_pos}", f"{line_num}.{len(line)}"))
-
-    for match in re.finditer(r'\bvar\b', line):
-        issues.append(("use_of_var", f"{line_num}.{match.start()}", f"{line_num}.{match.end()}"))
-
-    comment_pos = line.find('//')
-    for match in re.finditer(r'==|!=', line):
-        if comment_pos != -1 and match.start() > comment_pos:
-            continue
-        issues.append(("use_of_double_equals", f"{line_num}.{match.start()}", f"{line_num}.{match.end()}"))
-
-    match = re.search(r'function\s*\w*\s*\(([^)]*)\)', line)
-    if match:
-        params = match.group(1).split(',')
-        if len(params) > 5:
-            issues.append(("many_parameters", f"{line_num}.{match.start()}", f"{line_num}.{match.end()}"))
-
-    stripped_line = line.strip()
-    if stripped_line and not stripped_line.startswith(("//", "/*")) and not stripped_line.endswith(("{", "}", ";", ",")):
-        issues.append(("missing_semicolon", f"{line_num}.{len(stripped_line)-1}", f"{line_num}.{len(stripped_line)}"))
-
-    return issues
-
-def lint_javascript_text(script_text_widget):
-    """
-    Performs linting on the given script text widget for JavaScript code.
-    """
-    # Clear existing tags
-    for tag in ["trailing_whitespace", "missing_semicolon", "use_of_var", "use_of_double_equals", "long_line", "many_parameters"]:
-        script_text_widget.tag_remove(tag, "1.0", tk.END)
-
-    lines = script_text_widget.get("1.0", tk.END).splitlines()
-    for i, line in enumerate(lines):
-        issues = analyze_javascript_line(line, i)
-        for tag, start, end in issues:
-            script_text_widget.tag_add(tag, start, end)
-
-
 class ConfigDialog(tk.Toplevel):
     def __init__(self, parent, config_manager):
         super().__init__(parent)
@@ -888,10 +881,13 @@ class ConfigDialog(tk.Toplevel):
 
 
 class HabaEditor(tk.Frame):
-    def __init__(self, master=None):
+    def __init__(self, master=None, settings=None):
         super().__init__(master)
         self.master = master
-        self.master.title("Haba Editor")
+        # User preferences: the language must be active before any widget is built.
+        self.settings = settings if settings is not None else Settings()
+        i18n.set_language(self.settings.language)
+        self.master.title(tr("Haba Editor"))
         self.pack(fill=tk.BOTH, expand=True)
 
         # Initialize managers and variables
@@ -904,8 +900,335 @@ class HabaEditor(tk.Frame):
         self.active_profile_name = None
         self.external_model_config = {}
         self.demo_window = None
+        self.current_filepath = None
+        # Workspaces: the presentation editor (.haba) and the graphics editor (.habab).
+        self.workspace = 'presentation'
+        self.graphics_editor = None
+        self.presentation_frame = tk.Frame(self)
+        self.graphics_frame = tk.Frame(self)
+        self.presentation_frame.pack(fill=tk.BOTH, expand=True)
         self.create_widgets()
         self.menu_bar = MenuBar(self)
+        self._bind_global_shortcuts()
+        self._apply_theme(self.settings.theme)
+        self.update_window_title()
+
+    # ------------------------------------------------------------------
+    # Settings: colour theme & language
+    # ------------------------------------------------------------------
+    def _apply_theme(self, key):
+        try:
+            themes.apply_theme(self.master, key)
+        except (tk.TclError, AttributeError, TypeError):
+            pass  # e.g. a mocked root in unit tests
+        if self.graphics_editor is not None:
+            self.graphics_editor.on_theme_changed()
+
+    def show_help(self, topic_id=""):
+        """Help ▸ Help Contents… (F1)."""
+        return self.menu_bar.show_help(topic_id)
+
+    def open_settings(self, event=None):
+        """File > Settings...: colour theme and interface language."""
+        SettingsDialog(self.master, self.settings.theme, self.settings.language, self.apply_settings)
+
+    def apply_settings(self, theme_key, language):
+        """Applies (and persists) a theme and language without restarting."""
+        language_changed = language != i18n.current_language()
+        theme_changed = theme_key != themes.current_theme()
+        self.settings.theme = theme_key
+        self.settings.language = language
+        if not self.settings.save():
+            self.log_to_console(tr("Could not save settings to {path}").format(path=self.settings.path))
+        if language_changed:
+            i18n.set_language(self.settings.language)
+            self.retranslate()
+        if theme_changed or language_changed:
+            self._apply_theme(self.settings.theme)  # also colours the rebuilt widgets
+        self.update_window_title()
+
+    def retranslate(self):
+        """Rebuilds translated UI in place: menus, presentation labels and the graphics workspace."""
+        old_menu = self.menu_bar.menubar
+        self.menu_bar = MenuBar(self)
+        self._sync_view_menu()
+        try:
+            old_menu.destroy()
+        except tk.TclError:
+            pass
+        self.retranslate_presentation()
+        ed = self.graphics_editor
+        if ed is not None:
+            # Recreate the editor around the same document, keeping its state.
+            state = {"dirty": ed.dirty, "frame": ed.frame, "selected": getattr(ed, "selected", 0)}
+            cls, doc, path = type(ed), ed.doc, ed.path
+            ed.destroy()
+            new = cls(self.graphics_frame, doc, host=self, path=path)
+            new.dirty = state["dirty"]
+            new.selected = state["selected"]
+            new.pack(fill=tk.BOTH, expand=True)
+            self.graphics_editor = new
+            if doc.is_animated and new.timeline is not None:
+                new.timeline.set_frame(int(state["frame"]))
+            new.refresh_panels()
+            new.request_render()
+
+    def retranslate_presentation(self):
+        self.raw_label.config(text=tr("Raw .haba Text"))
+        self.script_label.config(text=tr("Script Layer (.js)"))
+        for index, text in enumerate(("WYSIWYG Preview", "Symbol Outline", "TODO Explorer",
+                                      "Console Output", "Actionable Tasks")):
+            self.right_notebook.tab(index, text=tr(text))
+        self.symbol_outline_panel.label.config(text=tr("Symbol Outline"))
+        self.todo_explorer_panel.label.config(text=tr("TODO/FIXME Explorer"))
+
+    # ------------------------------------------------------------------
+    # Workspaces & documents
+    # ------------------------------------------------------------------
+    def _bind_global_shortcuts(self):
+        bind = self.master.bind
+        bind("<Control-n>", lambda e: self.new_file())
+        bind("<Control-o>", lambda e: self.open_file())
+        bind("<Control-s>", lambda e: self.save_file())
+        bind("<Control-S>", lambda e: self.save_file_as())
+        bind("<Control-z>", lambda e: self._graphics_shortcut("undo"))
+        bind("<Control-y>", lambda e: self._graphics_shortcut("redo"))
+        bind("<Control-Z>", lambda e: self._graphics_shortcut("redo"))
+        bind("<Control-comma>", self.open_settings)
+        bind("<F1>", lambda e: self.show_help())
+        # Text widgets have their own Ctrl+O (open line) binding: override it there.
+        for widget in (self.raw_text, self.script_text):
+            widget.bind("<Control-o>", lambda e: (self.open_file(), "break")[1])
+
+    def _graphics_shortcut(self, action):
+        # In the presentation workspace Text widgets already handle undo/redo.
+        if self.workspace == 'graphics' and self.graphics_editor is not None:
+            getattr(self.graphics_editor, action)()
+            return "break"
+        return None
+
+    def update_window_title(self):
+        try:
+            if self.workspace == 'graphics' and self.graphics_editor is not None:
+                kind = tr(habagfx.DOC_TYPE_NAMES.get(self.graphics_editor.doc.doc_type, "Graphics"))
+                self.master.title(f"{tr('Haba Editor')} - {self.graphics_editor.display_name()} [{kind}]")
+            else:
+                name = os.path.basename(self.current_filepath) if self.current_filepath else tr("Untitled.haba")
+                self.master.title(f"{tr('Haba Editor')} - {name} [{tr('Presentation')}]")
+        except (tk.TclError, AttributeError):
+            pass
+
+    def show_presentation_editor(self):
+        """View > Presentation Editor: switch to the .haba text/WYSIWYG workspace."""
+        if self.workspace == 'presentation':
+            return
+        self.graphics_frame.pack_forget()
+        self.presentation_frame.pack(fill=tk.BOTH, expand=True)
+        self.workspace = 'presentation'
+        self._sync_view_menu()
+        self.update_window_title()
+
+    def show_graphics_editor(self):
+        """View > Graphics Editor: switch to the open 2D/3D document (prompts to create one)."""
+        if self.graphics_editor is None:
+            kind = ask_new_document_kind(self.master, initial="3d")
+            if kind is None:
+                self._sync_view_menu()
+                return
+            self.create_document(kind)
+            return
+        self.presentation_frame.pack_forget()
+        self.graphics_frame.pack(fill=tk.BOTH, expand=True)
+        self.workspace = 'graphics'
+        self._sync_view_menu()
+        self.update_window_title()
+
+    def _sync_view_menu(self):
+        if hasattr(self, 'menu_bar') and hasattr(self.menu_bar, 'workspace_var'):
+            self.menu_bar.workspace_var.set(self.workspace)
+
+    def new_file(self):
+        """File > New...: prompt for presentation, 2D, 3D, 2D animation or 3D animation."""
+        kind = ask_new_document_kind(self.master)
+        if kind:
+            self.create_document(kind)
+
+    def create_document(self, kind):
+        if kind == 'presentation':
+            self.raw_text.delete("1.0", tk.END)
+            self.raw_text.insert("1.0", PRESENTATION_TEMPLATE)
+            self.current_filepath = None
+            self.render_preview()
+            self.show_presentation_editor()
+            self.update_window_title()
+            self.log_to_console(tr("Created a new presentation."))
+            return True
+        doc_type = GRAPHICS_KIND_TO_DOC_TYPE.get(kind)
+        if doc_type is None:
+            raise ValueError(f"unknown document kind: {kind}")
+        if not self._graphics_engine_ready():
+            return False
+        doc = habagfx.Document.new(doc_type)
+        if doc_type in (habagfx.DOC_3D, habagfx.DOC_ANIM3D):
+            # Start with something to sculpt, like most 3D tools.
+            doc.add_primitive(habagfx.PRIM_ICOSPHERE, 4, "Sphere")
+            doc.frame_camera()
+        ok = self._install_graphics_editor(doc, None)
+        if ok:
+            self.log_to_console(tr("Created a new {kind} document.").format(kind=tr(habagfx.DOC_TYPE_NAMES[doc_type])))
+        return ok
+
+    def _graphics_engine_ready(self):
+        try:
+            habagfx.load_library()
+            return True
+        except habagfx.LibraryNotFound as exc:
+            messagebox.showerror(tr("Graphics Engine Not Built"), str(exc))
+            return False
+
+    def _install_graphics_editor(self, doc, path):
+        """Replaces the current graphics document (asking to save unsaved changes)."""
+        if self.graphics_editor is not None:
+            if not self.graphics_editor.confirm_close():
+                doc.close()
+                return False
+            self.graphics_editor.destroy()
+            self.graphics_editor.doc.close()
+            self.graphics_editor = None
+        try:
+            from .graphics_editor_2d import Editor2D
+            from .graphics_editor_3d import Editor3D
+        except ImportError:
+            from graphics_editor_2d import Editor2D
+            from graphics_editor_3d import Editor3D
+        cls = Editor3D if doc.is_3d else Editor2D
+        self.graphics_editor = cls(self.graphics_frame, doc, host=self, path=path)
+        self.graphics_editor.pack(fill=tk.BOTH, expand=True)
+        self.workspace = 'presentation'  # force the switch below
+        self.show_graphics_editor()
+        return True
+
+    def open_file(self, filepath=None):
+        """File > Open...: .haba opens the presentation editor, .habab the graphics editor."""
+        if filepath is None:
+            filepath = filedialog.askopenfilename(filetypes=[
+                (tr("All Haba Documents"), "*.haba *.habab"),
+                (tr("Haba Presentations"), "*.haba"),
+                (tr("Haba Graphics"), "*.habab"),
+                (tr("All Files"), "*.*"),
+            ])
+        if not filepath:
+            return False
+        if filepath.lower().endswith('.habab') or habagfx.is_habab_file(filepath):
+            return self.open_graphics_document(filepath)
+        return self.open_presentation(filepath)
+
+    def open_presentation(self, filepath):
+        try:
+            with open(filepath, "r") as f:
+                content = f.read()
+        except (OSError, UnicodeDecodeError) as e:
+            messagebox.showerror(tr("File Load Error"), tr("Could not load file: {error}").format(error=e))
+            return False
+        self.current_filepath = filepath
+        self.raw_text.delete("1.0", tk.END)
+        self.raw_text.insert("1.0", content)
+        self.render_preview()
+        self.show_presentation_editor()
+        self.update_window_title()
+        return True
+
+    def open_graphics_document(self, filepath):
+        if not self._graphics_engine_ready():
+            return False
+        try:
+            doc = habagfx.Document.load(filepath)
+        except habagfx.GfxError as exc:
+            messagebox.showerror(tr("Open Failed"), tr("Could not open {name}:").format(name=os.path.basename(filepath)) + f"\n{exc}")
+            return False
+        if self._install_graphics_editor(doc, filepath):
+            self.log_to_console(tr("Opened {path} ({kind})").format(path=filepath, kind=tr(habagfx.DOC_TYPE_NAMES[doc.doc_type])))
+            return True
+        return False
+
+    def save_file_as(self):
+        if self.workspace == 'graphics' and self.graphics_editor is not None:
+            return self.graphics_editor.save_as()
+        return self._save_presentation(ask=True)
+
+    def undo(self):
+        if self.workspace == 'graphics' and self.graphics_editor is not None:
+            self.graphics_editor.undo()
+            return
+        widget = self.focus_get()
+        target = widget if isinstance(widget, tk.Text) else self.raw_text
+        try:
+            target.edit_undo()
+        except tk.TclError:
+            pass
+
+    def redo(self):
+        if self.workspace == 'graphics' and self.graphics_editor is not None:
+            self.graphics_editor.redo()
+            return
+        widget = self.focus_get()
+        target = widget if isinstance(widget, tk.Text) else self.raw_text
+        try:
+            target.edit_redo()
+        except tk.TclError:
+            pass
+
+    def _active_graphics(self, feature):
+        if self.workspace == 'graphics' and self.graphics_editor is not None:
+            return self.graphics_editor
+        messagebox.showinfo(feature, tr("{feature} works on 2D/3D documents.").format(feature=feature) + "\n" +
+                            tr("Use File > New... or File > Open... to create or open a .habab document."))
+        return None
+
+    def import_obj(self):
+        ed = self._active_graphics(tr("Import OBJ"))
+        if ed:
+            ed.import_obj()
+
+    def export_obj(self):
+        ed = self._active_graphics(tr("Export OBJ"))
+        if ed:
+            ed.export_obj()
+
+    def render_image(self):
+        ed = self._active_graphics(tr("Render Image"))
+        if ed:
+            ed.render_image_dialog()
+
+    def render_animation(self):
+        ed = self._active_graphics(tr("Render Animation"))
+        if ed:
+            if not ed.doc.is_animated:
+                if not messagebox.askyesno(tr("Render Animation"), tr("This document is not animated. Render a single frame?")):
+                    return
+            ed.render_animation_dialog()
+
+    def show_document_info(self):
+        """Tools > Document Info: summary of the active document."""
+        if self.workspace == 'graphics' and self.graphics_editor is not None:
+            info = self.graphics_editor.doc.info()
+            lines = [f"{k}: {v}" for k, v in info.items() if k != 'meta']
+            lines += [f"meta.{k}: {v}" for k, v in info.get('meta', {}).items()]
+            lines.append(tr("engine: {version} ({threads} threads)").format(version=habagfx.version(), threads=habagfx.thread_count()))
+            messagebox.showinfo(tr("Document Info"), "\n".join(lines))
+        else:
+            raw = self.raw_text.get("1.0", tk.END)
+            data = self.parser.parse(raw)
+            messagebox.showinfo(tr("Document Info"),
+                                tr("Presentation: {name}").format(name=self.current_filepath or tr("Untitled.haba")) + "\n" +
+                                tr("Content lines: {count}").format(count=len(data.content.splitlines())) + "\n" +
+                                tr("Styled containers: {count}").format(count=len(data.presentation_items)) + "\n" +
+                                tr("Script characters: {count}").format(count=len(data.script)))
+
+    def confirm_exit(self):
+        if self.graphics_editor is not None and not self.graphics_editor.confirm_close():
+            return
+        self.master.quit()
 
     def open_config_dialog(self, event=None):
         dialog = ConfigDialog(self, self.config_manager)
@@ -914,8 +1237,8 @@ class HabaEditor(tk.Frame):
         self.menu_bar.update_external_models_menu()
 
     def create_widgets(self):
-        # Main content area with three panels
-        main_paned_window = tk.PanedWindow(self, orient=tk.VERTICAL)
+        # Main content area with three panels (the presentation workspace)
+        main_paned_window = tk.PanedWindow(self.presentation_frame, orient=tk.VERTICAL)
         main_paned_window.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
 
         # Top pane with two horizontal panels for raw text and preview
@@ -924,7 +1247,7 @@ class HabaEditor(tk.Frame):
 
         # Left panel for raw text editing
         left_frame = tk.Frame(top_paned_window)
-        raw_label = tk.Label(left_frame, text="Raw .haba Text")
+        raw_label = self.raw_label = tk.Label(left_frame, text=tr("Raw .haba Text"))
         raw_label.pack(anchor=tk.W)
         self.raw_text = tk.Text(left_frame, wrap=tk.WORD, undo=True)
         self.raw_text.pack(fill=tk.BOTH, expand=True)
@@ -932,38 +1255,39 @@ class HabaEditor(tk.Frame):
         top_paned_window.add(left_frame, stretch="always")
 
         # Right panel with a notebook for different views
-        right_notebook = ttk.Notebook(top_paned_window)
+        right_notebook = self.right_notebook = ttk.Notebook(top_paned_window)
         top_paned_window.add(right_notebook, stretch="always")
 
         # WYSIWYG Preview Tab
         preview_frame = tk.Frame(right_notebook)
         self.preview_text = tk.Text(preview_frame, wrap=tk.WORD, state=tk.DISABLED)
+        themes.set_role(self.preview_text, "paper")  # a page preview stays black-on-white in every theme
         self.preview_text.pack(fill=tk.BOTH, expand=True)
-        right_notebook.add(preview_frame, text="WYSIWYG Preview")
+        right_notebook.add(preview_frame, text=tr("WYSIWYG Preview"))
 
         # Symbol Outline Tab
         self.symbol_outline_panel = SymbolOutlinePanel(right_notebook)
-        right_notebook.add(self.symbol_outline_panel, text="Symbol Outline")
+        right_notebook.add(self.symbol_outline_panel, text=tr("Symbol Outline"))
 
         # TODO Explorer Tab
         self.todo_explorer_panel = TodoExplorerPanel(right_notebook)
-        right_notebook.add(self.todo_explorer_panel, text="TODO Explorer")
+        right_notebook.add(self.todo_explorer_panel, text=tr("TODO Explorer"))
 
         # Console Output Tab
         console_frame = tk.Frame(right_notebook)
         self.console_output_text = tk.Text(console_frame, wrap=tk.WORD, state=tk.DISABLED)
         self.console_output_text.pack(fill=tk.BOTH, expand=True)
-        right_notebook.add(console_frame, text="Console Output")
+        right_notebook.add(console_frame, text=tr("Console Output"))
 
         # Actionable Tasks Tab
         tasks_frame = tk.Frame(right_notebook)
         self.tasks_listbox = tk.Listbox(tasks_frame)
         self.tasks_listbox.pack(fill=tk.BOTH, expand=True)
-        right_notebook.add(tasks_frame, text="Actionable Tasks")
+        right_notebook.add(tasks_frame, text=tr("Actionable Tasks"))
 
         # Bottom panel for script editing
         script_frame = tk.Frame(main_paned_window)
-        script_label = tk.Label(script_frame, text="Script Layer (.js)")
+        script_label = self.script_label = tk.Label(script_frame, text=tr("Script Layer (.js)"))
         script_label.pack(anchor=tk.W)
         self.script_text = tk.Text(script_frame, wrap=tk.WORD, undo=True)
         self.script_text.pack(fill=tk.BOTH, expand=True)
@@ -971,12 +1295,12 @@ class HabaEditor(tk.Frame):
         main_paned_window.add(script_frame, stretch="always")
 
         # Configure tags for linting
-        self.script_text.tag_configure("trailing_whitespace", background="orange red")
-        self.script_text.tag_configure("missing_semicolon", background="yellow")
-        self.script_text.tag_configure("use_of_var", background="#FFDDC1") # Light orange
-        self.script_text.tag_configure("use_of_double_equals", background="#C1FFD7") # Light green
-        self.script_text.tag_configure("long_line", background="#E0E0E0") # Light grey
-        self.script_text.tag_configure("many_parameters", background="#FFC1F5") # Light pink
+        self.script_text.tag_configure("trailing_whitespace", foreground="black", background="orange red")
+        self.script_text.tag_configure("missing_semicolon", foreground="black", background="yellow")
+        self.script_text.tag_configure("use_of_var", foreground="black", background="#FFDDC1") # Light orange
+        self.script_text.tag_configure("use_of_double_equals", foreground="black", background="#C1FFD7") # Light green
+        self.script_text.tag_configure("long_line", foreground="black", background="#E0E0E0") # Light grey
+        self.script_text.tag_configure("many_parameters", foreground="black", background="#FFC1F5") # Light pink
 
         # Bind keyboard shortcut for config dialog
         self.master.bind("<Control-m>", self.open_config_dialog)
@@ -1120,25 +1444,24 @@ class HabaEditor(tk.Frame):
             print(f"Console: {message}")  # Fallback to stdout
 
     def load_file(self):
-        filepath = filedialog.askopenfilename(
-            filetypes=[("Haba Files", "*.haba"), ("All Files", "*.*")]
-        )
-        if not filepath:
-            return
-        self.current_filepath = filepath
-        with open(filepath, "r") as f:
-            content = f.read()
-        self.raw_text.delete("1.0", tk.END)
-        self.raw_text.insert("1.0", content)
-        self.render_preview()
+        """Legacy alias for File > Open... (supports .haba and .habab)."""
+        return self.open_file()
 
     def save_file(self):
-        filepath = filedialog.asksaveasfilename(
-            defaultextension="haba",
-            filetypes=[("Haba Files", "*.haba"), ("All Files", "*.*")],
-        )
+        """File > Save: saves the active document (asks for a name when untitled)."""
+        if self.workspace == 'graphics' and self.graphics_editor is not None:
+            return self.graphics_editor.save()
+        return self._save_presentation(ask=not self.current_filepath)
+
+    def _save_presentation(self, ask=True):
+        filepath = self.current_filepath
+        if ask or not filepath:
+            filepath = filedialog.asksaveasfilename(
+                defaultextension="haba",
+                filetypes=[("Haba Files", "*.haba"), ("All Files", "*.*")],
+            )
         if not filepath:
-            return
+            return False
 
         # Parse the raw text to get the content and presentation layers
         raw_content = self.raw_text.get("1.0", tk.END)
@@ -1153,6 +1476,9 @@ class HabaEditor(tk.Frame):
 
         with open(filepath, "w") as f:
             f.write(final_content)
+        self.current_filepath = filepath
+        self.update_window_title()
+        return True
 
     def export_html(self):
         """
@@ -1182,10 +1508,10 @@ class HabaEditor(tk.Frame):
             self.html_exporter.export_to_file(haba_data, filepath, title)
             
             # Show success message
-            messagebox.showinfo("Export Successful", f"HTML file exported successfully to:\n{filepath}")
+            messagebox.showinfo(tr("Export Successful"), tr("HTML file exported successfully to:") + f"\n{filepath}")
             
         except Exception as e:
-            messagebox.showerror("Export Error", f"Failed to export HTML:\n{str(e)}")
+            messagebox.showerror(tr("Export Error"), tr("Failed to export HTML:") + f"\n{str(e)}")
 
     def _apply_styles(self, style_str, tag_name):
         """
@@ -1246,24 +1572,17 @@ class HabaEditor(tk.Frame):
 
 def main():
     root = tk.Tk()
-    root.title("Haba Editor")
+    root.geometry("1280x800")
     app = HabaEditor(master=root)
+    root.protocol("WM_DELETE_WINDOW", app.confirm_exit)
 
-    # Check for command-line arguments
+    # Check for command-line arguments (.haba presentations or .habab graphics)
     if len(sys.argv) > 1:
         filepath = sys.argv[1]
         if os.path.exists(filepath):
-            try:
-                app.current_filepath = filepath
-                with open(filepath, "r") as f:
-                    content = f.read()
-                app.raw_text.delete("1.0", tk.END)
-                app.raw_text.insert("1.0", content)
-                app.render_preview()
-            except Exception as e:
-                messagebox.showerror("File Load Error", f"Could not load file: {e}")
+            app.open_file(filepath)
         else:
-            messagebox.showwarning("File Not Found", f"The specified file does not exist: {filepath}")
+            messagebox.showwarning(tr("File Not Found"), tr("The specified file does not exist: {path}").format(path=filepath))
 
     root.mainloop()
 

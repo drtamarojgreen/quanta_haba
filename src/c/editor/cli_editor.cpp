@@ -16,6 +16,10 @@
 #include "HabaParser.h"
 #include "html_generator.h"
 #include "EditorLogic.h"
+#ifndef _WIN32
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 // Configuration storage
 std::map<std::string, std::string> quanta_config;
@@ -59,7 +63,7 @@ void display_file(const EditorState& state) {
     const std::string red_bg = "\033[41m";
     const std::string reset_color = "\033[0m";
 
-    system("clear");
+    std::cout << "\033[2J\033[H";  // clear the terminal (no shell)
     std::cout << "--- Haba CLI Editor ---" << std::endl;
     std::cout << "File: " << state.file_path << std::endl;
     std::cout << "-----------------------" << std::endl;
@@ -98,6 +102,49 @@ void save_file(const EditorState& state) {
 }
 
 
+// Runs a program and returns its standard output. POSIX: no shell, so text from the document
+// (the TODO task) is one argument and cannot run commands. Windows: _popen with quoted arguments.
+std::string run_program(const std::vector<std::string>& args) {
+    std::string result;
+#ifndef _WIN32
+    int fds[2];
+    if (pipe(fds) != 0) return result;
+    pid_t pid = fork();
+    if (pid < 0) { close(fds[0]); close(fds[1]); return result; }
+    if (pid == 0) {
+        close(fds[0]);
+        dup2(fds[1], 1);
+        FILE* devnull = std::fopen("/dev/null", "w");
+        if (devnull) dup2(fileno(devnull), 2);
+        std::vector<char*> argv;
+        for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+        argv.push_back(nullptr);
+        execvp(argv[0], argv.data());
+        _exit(127);
+    }
+    close(fds[1]);
+    char buffer[256];
+    ssize_t n;
+    while ((n = read(fds[0], buffer, sizeof buffer)) > 0) result.append(buffer, static_cast<size_t>(n));
+    close(fds[0]);
+    int status = 0;
+    waitpid(pid, &status, 0);
+#else
+    std::string cmd;
+    for (const auto& a : args) {
+        std::string q;
+        for (char c : a) q += c == '"' ? std::string("\\\"") : std::string(1, c);
+        cmd += (cmd.empty() ? "\"" : " \"") + q + "\"";
+    }
+    cmd += " 2>NUL";
+    std::unique_ptr<FILE, decltype(&_pclose)> pipe(_popen(cmd.c_str(), "r"), _pclose);
+    std::array<char, 256> buffer;
+    if (pipe)
+        while (fgets(buffer.data(), static_cast<int>(buffer.size()), pipe.get()) != nullptr) result += buffer.data();
+#endif
+    return result;
+}
+
 /**
  * @brief Simulates a call to the Quanta model.
  * @param task The task description to send to the model.
@@ -108,19 +155,11 @@ std::string call_quanta_model(const std::string& task) {
         std::string llama_path = quanta_config["model.llama_cli_path"];
         std::string model_path = quanta_config["engine.model_path"];
         
-        std::stringstream cmd;
-        cmd << llama_path << " -m " << model_path << " -p \"" << task << "\" -n 128 --temp 0 --no-display-prompt --log-disable --simple-io --single-turn --no-show-timings 2>/dev/null";
-        
-        std::array<char, 256> buffer;
-        std::string result;
-        std::unique_ptr<FILE, decltype(&pclose)> pipe(popen(cmd.str().c_str(), "r"), pclose);
-        
-        if (pipe) {
-            while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
-                result += buffer.data();
-            }
-        }
-        
+        std::vector<std::string> args = {llama_path, "-m", model_path, "-p", task, "-n", "128", "--temp", "0",
+                                         "--no-display-prompt", "--log-disable", "--simple-io", "--single-turn",
+                                         "--no-show-timings"};
+        std::string result = run_program(args);
+
         if (!result.empty()) {
             // Cleanup output
             std::string prompt_marker = "> " + task;
@@ -176,13 +215,15 @@ void run_model_demo(EditorState& state) {
         std::cout << "No 'TODO:' tasks found to process." << std::endl;
     }
 
-    // Pause to allow user to see the output
-    std::cout << "Press Enter to continue..." << std::endl;
-    std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+    // Pause to allow user to see the output (not in CI mode, which never reads the terminal)
+    if (!state.ci_mode) {
+        std::cout << "Press Enter to continue..." << std::endl;
+        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+    }
 }
 
 void process_command(const std::string& command, EditorState& state, bool& running) {
-    if (command[0] == ':') {
+    if (!command.empty() && command[0] == ':') {
         std::string cmd = command.substr(1);
         if (cmd == "q") {
             running = false;

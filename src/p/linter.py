@@ -1,59 +1,68 @@
-import tkinter as tk
-import subprocess
-import json
-import os
+"""
+linter.py - the JavaScript linter of the Python editor's script layer (Tools ▸ Lint Script).
 
-def lint_javascript(script_text_widget):
+Rules (one Tk text tag each): use_of_var, use_of_double_equals (== / != outside // comments),
+long_line (over 80 characters), many_parameters (functions with more than 5), trailing_whitespace
+and missing_semicolon. analyze_javascript_line() is pure and works without Tk; lint_javascript_text()
+applies the tags to a Tk Text widget (any object with tag_remove/get/tag_add).
+"""
+import re
+
+LINT_TAGS = ("trailing_whitespace", "missing_semicolon", "use_of_var", "use_of_double_equals", "long_line",
+             "many_parameters")
+
+
+def analyze_javascript_line(line, i):
     """
-    Performs linting on the script text widget for JavaScript code using ESLint.
+    Analyzes a single line of JavaScript for linting issues.
+    Exposed for headless testing.
     """
-    # Clear existing linting tags
-    for tag in script_text_widget.tag_names():
-        if tag.startswith("lint_"):
-            script_text_widget.tag_remove(tag, "1.0", tk.END)
+    issues = []
+    line_num = i + 1
 
-    script_content = script_text_widget.get("1.0", tk.END)
-    
-    # ESLint needs a file to work with
-    temp_filepath = "temp_script.js"
-    with open(temp_filepath, "w") as f:
-        f.write(script_content)
+    if len(line) > 80:
+        issues.append(("long_line", f"{line_num}.0", f"{line_num}.{len(line)}"))
 
-    try:
-        # Path to the local eslint executable
-        eslint_path = os.path.join("node_modules", ".bin", "eslint")
-        
-        # Run ESLint and capture JSON output
-        result = subprocess.run(
-            [eslint_path, temp_filepath, "--format", "json"],
-            capture_output=True,
-            text=True,
-            check=False 
-        )
-        
-        # Configure tags for highlighting
-        script_text_widget.tag_configure("lint_error", background="#FFDDDD", underline=True, underline_color="red")
-        script_text_widget.tag_configure("lint_warning", background="#FFFFD4", underline=True, underline_color="orange")
+    match = re.search(r'(\s+)$', line)
+    if match:
+        start_pos = match.start(1)
+        issues.append(("trailing_whitespace", f"{line_num}.{start_pos}", f"{line_num}.{len(line)}"))
 
-        if result.stdout:
-            lint_results = json.loads(result.stdout)
-            if lint_results and lint_results[0]['messages']:
-                for issue in lint_results[0]['messages']:
-                    line = issue.get('line', 1)
-                    col_start = issue.get('column', 1) - 1
-                    col_end = issue.get('endColumn', col_start + 1) -1
-                    
-                    tag_name = "lint_error" if issue.get('severity') == 2 else "lint_warning"
-                    
-                    # Add a tooltip-like message on hover
-                    # Note: This requires a more complex setup, for now we just highlight
-                    
-                    script_text_widget.tag_add(tag_name, f"{line}.{col_start}", f"{line}.{col_end}")
+    for match in re.finditer(r'\bvar\b', line):
+        issues.append(("use_of_var", f"{line_num}.{match.start()}", f"{line_num}.{match.end()}"))
 
-    except (FileNotFoundError, json.JSONDecodeError) as e:
-        # Handle cases where eslint isn't found or output isn't valid JSON
-        print(f"Error during linting: {e}")
-    finally:
-        # Clean up the temporary file
-        if os.path.exists(temp_filepath):
-            os.remove(temp_filepath)
+    comment_pos = line.find('//')
+    for match in re.finditer(r'==|!=', line):
+        if comment_pos != -1 and match.start() > comment_pos:
+            continue
+        issues.append(("use_of_double_equals", f"{line_num}.{match.start()}", f"{line_num}.{match.end()}"))
+
+    match = re.search(r'function\s*\w*\s*\(([^)]*)\)', line)
+    if match:
+        params = match.group(1).split(',')
+        if len(params) > 5:
+            issues.append(("many_parameters", f"{line_num}.{match.start()}", f"{line_num}.{match.end()}"))
+
+    stripped_line = line.strip()
+    if stripped_line and not stripped_line.startswith(("//", "/*")) and not stripped_line.endswith(("{", "}", ";", ",")):
+        issues.append(("missing_semicolon", f"{line_num}.{len(stripped_line)-1}", f"{line_num}.{len(stripped_line)}"))
+
+    return issues
+
+def lint_javascript_text(script_text_widget):
+    """
+    Performs linting on the given script text widget for JavaScript code.
+    """
+    # Clear existing tags
+    for tag in LINT_TAGS:
+        script_text_widget.tag_remove(tag, "1.0", "end")
+
+    lines = script_text_widget.get("1.0", "end").splitlines()
+    for i, line in enumerate(lines):
+        issues = analyze_javascript_line(line, i)
+        for tag, start, end in issues:
+            script_text_widget.tag_add(tag, start, end)
+
+
+# Older name of lint_javascript_text (the ESLint runner it once named was never wired into the editor).
+lint_javascript = lint_javascript_text

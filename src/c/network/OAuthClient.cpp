@@ -5,21 +5,92 @@
 #include <algorithm>
 #include <iomanip>
 #include <regex>
+#include <cstdlib>
 #include "StringUtils.h"
+
+#ifdef _WIN32
+#include <shellapi.h>
+#include <wincred.h>
+#include <winhttp.h>
+#endif
 
 #ifndef _WIN32
 #include <sys/socket.h>
+#include <sys/types.h>
+#include <sys/wait.h>
 #include <netinet/in.h>
+#include <netdb.h>
+#include <arpa/inet.h>
+#include <poll.h>
 #include <unistd.h>
 #include <fcntl.h>
 #endif
 
+#include "Crypto.h"
+
+namespace {
+// Value of "key": "..." / "key": 123 in a flat JSON object (any spacing; \" and \\ unescaped).
+std::string jsonStringField(const std::string& json, const std::string& key) {
+    std::smatch m;
+    std::regex re("\"" + key + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+    if (!std::regex_search(json, m, re)) return "";
+    std::string out, v = m[1].str();
+    for (size_t i = 0; i < v.size(); ++i) {
+        if (v[i] == '\\' && i + 1 < v.size()) {
+            char c = v[++i];
+            out += c == 'n' ? '\n' : c == 't' ? '\t' : c;
+        } else {
+            out += v[i];
+        }
+    }
+    return out;
+}
+
+std::string jsonNumberField(const std::string& json, const std::string& key) {
+    std::smatch m;
+    std::regex re("\"" + key + "\"\\s*:\\s*(-?[0-9]+)");
+    return std::regex_search(json, m, re) ? m[1].str() : "";
+}
+
+void openInBrowser(const std::string& url) {
 #ifdef _WIN32
-#include <openssl/sha.h>
-#include <openssl/evp.h>
-#include <openssl/bio.h>
-#include <openssl/buffer.h>
+    ShellExecuteA(NULL, "open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
+#else
+    // No shell: the URL is passed as a single argument, so quotes in it cannot run commands.
+#if defined(__APPLE__)
+    const char* opener = "open";
+#else
+    const char* opener = "xdg-open";
 #endif
+    pid_t pid = fork();
+    if (pid == 0) {
+        execlp(opener, opener, url.c_str(), static_cast<char*>(nullptr));
+        _exit(127);
+    }
+    if (pid > 0) waitpid(pid, nullptr, 0);
+#endif
+}
+}  // namespace
+
+std::function<void(const std::string&)> OAuthClient::urlOpener = openInBrowser;
+
+int OAuthClient::callbackPort() const {
+    // http://host:PORT/path -> PORT
+    const std::string& uri = config_.redirect_uri;
+    size_t scheme = uri.find("://");
+    size_t hostStart = scheme == std::string::npos ? 0 : scheme + 3;
+    size_t hostEnd = uri.find('/', hostStart);
+    std::string host = uri.substr(hostStart, hostEnd == std::string::npos ? std::string::npos : hostEnd - hostStart);
+    size_t colon = host.rfind(':');
+    if (colon != std::string::npos) {
+        try {
+            int port = std::stoi(host.substr(colon + 1));
+            if (port > 0 && port < 65536) return port;
+        } catch (...) {
+        }
+    }
+    return 8080;
+}
 
 // Constructor
 OAuthClient::OAuthClient(const OAuthConfig& config) : config_(config) {
@@ -59,46 +130,11 @@ std::string OAuthClient::generateRandomString(size_t length) {
 }
 
 std::string OAuthClient::base64UrlEncode(const std::string& input) {
-#ifdef _WIN32
-    BIO* bio = BIO_new(BIO_s_mem());
-    BIO* b64 = BIO_new(BIO_f_base64());
-    BIO_set_flags(b64, BIO_FLAGS_BASE64_NO_NL);
-    bio = BIO_push(b64, bio);
-    
-    BIO_write(bio, input.c_str(), input.length());
-    BIO_flush(bio);
-    
-    BUF_MEM* bufferPtr;
-    BIO_get_mem_ptr(bio, &bufferPtr);
-    
-    std::string result(bufferPtr->data, bufferPtr->length);
-    BIO_free_all(bio);
-    
-    // Convert to URL-safe base64
-    std::replace(result.begin(), result.end(), '+', '-');
-    std::replace(result.begin(), result.end(), '/', '_');
-    
-    // Remove padding
-    result.erase(std::find(result.begin(), result.end(), '='), result.end());
-    
-    return result;
-#else
-    return input; // Stub for Linux
-#endif
+    return Crypto::base64UrlEncode(input);  // portable; previously OpenSSL on Windows and a stub elsewhere
 }
 
 std::string OAuthClient::sha256(const std::string& input) {
-#ifdef _WIN32
-    unsigned char hash[SHA256_DIGEST_LENGTH];
-    SHA256_CTX sha256;
-    SHA256_Init(&sha256);
-    SHA256_Update(&sha256, input.c_str(), input.length());
-    SHA256_Final(hash, &sha256);
-    
-    return std::string(reinterpret_cast<char*>(hash), SHA256_DIGEST_LENGTH);
-#else
-    return input; // Stub for Linux
-#endif
+    return Crypto::sha256(input);
 }
 
 bool OAuthClient::initiateAuthorization() {
@@ -130,11 +166,7 @@ bool OAuthClient::initiateAuthorization() {
         }
         
         // Open browser
-#ifdef _WIN32
-        openUrlWindows(auth_url.str());
-#else
-        system(("xdg-open '" + auth_url.str() + "'").c_str());
-#endif
+        if (urlOpener) urlOpener(auth_url.str());
         
         std::cout << "OAuth authorization initiated. Please complete authentication in your browser." << std::endl;
         return true;
@@ -149,8 +181,12 @@ bool OAuthClient::finishAuthorization(int timeout_seconds) {
     auto start_time = std::chrono::steady_clock::now();
     auto timeout = std::chrono::seconds(timeout_seconds);
     
+    auto received = [this] {
+        std::lock_guard<std::mutex> lock(callback_mutex_);
+        return !received_auth_code_.empty() || !received_error_.empty();
+    };
     // Wait for callback with timeout
-    while (received_auth_code_.empty() && received_error_.empty()) {
+    while (!received()) {
         auto elapsed = std::chrono::steady_clock::now() - start_time;
         if (elapsed > timeout) {
             std::cerr << "Authorization timeout" << std::endl;
@@ -160,7 +196,7 @@ bool OAuthClient::finishAuthorization(int timeout_seconds) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     
-    stopLocalServer();
+    stopLocalServer();  // joins the server thread: received_* are no longer written
     
     // Check for errors
     if (!received_error_.empty()) {
@@ -210,15 +246,7 @@ bool OAuthClient::exchangeCodeForTokens(const std::string& auth_code) {
         }
         
         // Parse JSON response manually
-        auto extract = [&](const std::string& key) {
-            std::string search = "\"" + key + "\": \"";
-            size_t start = response.find(search);
-            if (start == std::string::npos) return std::string("");
-            start += search.length();
-            size_t end = response.find("\"", start);
-            if (end == std::string::npos) return std::string("");
-            return response.substr(start, end - start);
-        };
+        auto extract = [&](const std::string& key) { return jsonStringField(response, key); };
 
         std::string error = extract("error");
         if (!error.empty()) {
@@ -233,14 +261,7 @@ bool OAuthClient::exchangeCodeForTokens(const std::string& auth_code) {
         if (token_data_.token_type.empty()) token_data_.token_type = "Bearer";
         
         // Calculate expiration time
-        std::string expires_in_str;
-        std::string search = "\"expires_in\": ";
-        size_t start = response.find(search);
-        if (start != std::string::npos) {
-            start += search.length();
-            size_t end = response.find_first_of(",}", start);
-            expires_in_str = response.substr(start, end - start);
-        }
+        std::string expires_in_str = jsonNumberField(response, "expires_in");
         int expires_in = expires_in_str.empty() ? 3600 : std::stoi(expires_in_str);
         token_data_.expires_at = std::chrono::system_clock::now() + std::chrono::seconds(expires_in);
         
@@ -317,15 +338,7 @@ bool OAuthClient::refreshToken() {
         }
         
         // Parse JSON response manually
-        auto extract = [&](const std::string& key) {
-            std::string search = "\"" + key + "\": \"";
-            size_t start = response.find(search);
-            if (start == std::string::npos) return std::string("");
-            start += search.length();
-            size_t end = response.find("\"", start);
-            if (end == std::string::npos) return std::string("");
-            return response.substr(start, end - start);
-        };
+        auto extract = [&](const std::string& key) { return jsonStringField(response, key); };
 
         std::string error = extract("error");
         if (!error.empty()) {
@@ -342,14 +355,7 @@ bool OAuthClient::refreshToken() {
         }
         
         // Calculate new expiration time
-        std::string expires_in_str;
-        std::string search = "\"expires_in\": ";
-        size_t start = response.find(search);
-        if (start != std::string::npos) {
-            start += search.length();
-            size_t end = response.find_first_of(",}", start);
-            expires_in_str = response.substr(start, end - start);
-        }
+        std::string expires_in_str = jsonNumberField(response, "expires_in");
         int expires_in = expires_in_str.empty() ? 3600 : std::stoi(expires_in_str);
         token_data_.expires_at = std::chrono::system_clock::now() + std::chrono::seconds(expires_in);
         
@@ -445,29 +451,14 @@ bool OAuthClient::loadStoredTokens() {
             return false;
         }
         
-        auto extract = [&](const std::string& key) {
-            std::string search = "\"" + key + "\": \"";
-            size_t start = token_data.find(search);
-            if (start == std::string::npos) return std::string("");
-            start += search.length();
-            size_t end = token_data.find("\"", start);
-            if (end == std::string::npos) return std::string("");
-            return token_data.substr(start, end - start);
-        };
+        auto extract = [&](const std::string& key) { return jsonStringField(token_data, key); };
 
         token_data_.access_token = extract("access_token");
         token_data_.refresh_token = extract("refresh_token");
         token_data_.token_type = extract("token_type");
         if (token_data_.token_type.empty()) token_data_.token_type = "Bearer";
         
-        std::string expires_at_str;
-        std::string search = "\"expires_at\": ";
-        size_t start = token_data.find(search);
-        if (start != std::string::npos) {
-            start += search.length();
-            size_t end = token_data.find_first_of(",}", start);
-            expires_at_str = token_data.substr(start, end - start);
-        }
+        std::string expires_at_str = jsonNumberField(token_data, "expires_at");
         int64_t expires_timestamp = expires_at_str.empty() ? 0 : std::stoll(expires_at_str);
         token_data_.expires_at = std::chrono::system_clock::from_time_t(static_cast<time_t>(expires_timestamp));
         
@@ -485,9 +476,11 @@ bool OAuthClient::deleteStoredTokens() {
 }
 
 bool OAuthClient::storeCredentialWindows(const std::string& target, const std::string& data) {
-    CREDENTIAL cred = {};
+    // Keep the wide target alive for the duration of CredWriteW (was a dangling temporary).
+    std::wstring wtarget(target.begin(), target.end());
+    CREDENTIALW cred = {};
     cred.Type = CRED_TYPE_GENERIC;
-    cred.TargetName = const_cast<LPWSTR>(std::wstring(target.begin(), target.end()).c_str());
+    cred.TargetName = &wtarget[0];
     cred.CredentialBlobSize = data.size();
     cred.CredentialBlob = reinterpret_cast<LPBYTE>(const_cast<char*>(data.c_str()));
     cred.Persist = CRED_PERSIST_LOCAL_MACHINE;
@@ -528,6 +521,13 @@ bool OAuthClient::startLocalServer() {
     if (server_running_) {
         return true;
     }
+    if (server_thread_.joinable()) server_thread_.join();  // a finished earlier sign-in
+    {
+        std::lock_guard<std::mutex> lock(callback_mutex_);
+        received_auth_code_.clear();
+        received_state_.clear();
+        received_error_.clear();
+    }
     
     server_running_ = true;
     server_thread_ = std::thread(&OAuthClient::serverLoop, this);
@@ -539,11 +539,10 @@ bool OAuthClient::startLocalServer() {
 }
 
 void OAuthClient::stopLocalServer() {
-    if (server_running_) {
-        server_running_ = false;
-        if (server_thread_.joinable()) {
-            server_thread_.join();
-        }
+    // The server thread also ends by itself after the callback: join it either way.
+    server_running_ = false;
+    if (server_thread_.joinable()) {
+        server_thread_.join();
     }
 }
 
@@ -564,8 +563,8 @@ void OAuthClient::serverLoop() {
     
     sockaddr_in server_addr = {};
     server_addr.sin_family = AF_INET;
-    server_addr.sin_addr.s_addr = INADDR_ANY;
-    server_addr.sin_port = htons(8080);
+    server_addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);  // the browser on this machine only
+    server_addr.sin_port = htons(static_cast<uint16_t>(callbackPort()));
     
     if (bind(server_socket, reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)) == SOCKET_ERROR) {
         std::cerr << "Failed to bind socket" << std::endl;
@@ -590,6 +589,7 @@ void OAuthClient::serverLoop() {
         int result = select(0, &readfds, nullptr, nullptr, &timeout);
         
         if (result > 0 && FD_ISSET(server_socket, &readfds)) {
+            bool is_callback = false;
             SOCKET client_socket = accept(server_socket, nullptr, nullptr);
             if (client_socket != INVALID_SOCKET) {
                 char buffer[4096];
@@ -605,14 +605,12 @@ void OAuthClient::serverLoop() {
                     std::regex error_regex(R"(GET /callback\?.*error=([^&\s]+))");
                     
                     std::smatch match;
-                    if (std::regex_search(request, match, code_regex)) {
-                        received_auth_code_ = match[1].str();
-                    }
-                    if (std::regex_search(request, match, state_regex)) {
-                        received_state_ = match[1].str();
-                    }
-                    if (std::regex_search(request, match, error_regex)) {
-                        received_error_ = match[1].str();
+                    is_callback = request.compare(0, 14, "GET /callback?") == 0;
+                    {
+                        std::lock_guard<std::mutex> lock(callback_mutex_);
+                        if (std::regex_search(request, match, code_regex)) received_auth_code_ = match[1].str();
+                        if (std::regex_search(request, match, state_regex)) received_state_ = match[1].str();
+                        if (std::regex_search(request, match, error_regex)) received_error_ = match[1].str();
                     }
                     
                     // Send success response
@@ -627,7 +625,7 @@ void OAuthClient::serverLoop() {
                 }
                 
                 closesocket(client_socket);
-                server_running_ = false; // Stop after handling one request
+                if (is_callback) server_running_ = false;  // done after the callback (not after e.g. /favicon.ico)
             }
         }
     }
@@ -646,8 +644,8 @@ void OAuthClient::serverLoop() {
 
     sockaddr_in server_addr = {};
     server_addr.sin_family = AF_INET;
-    server_addr.sin_addr.s_addr = INADDR_ANY;
-    server_addr.sin_port = htons(8080);
+    server_addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);  // the browser on this machine only
+    server_addr.sin_port = htons(static_cast<u_short>(callbackPort()));
 
     if (bind(server_socket, reinterpret_cast<sockaddr*>(&server_addr), sizeof(server_addr)) < 0) {
         std::cerr << "Failed to bind socket" << std::endl;
@@ -667,6 +665,7 @@ void OAuthClient::serverLoop() {
     while (server_running_) {
         sockaddr_in client_addr;
         socklen_t client_len = sizeof(client_addr);
+        bool is_callback = false;
         int client_socket = accept(server_socket, reinterpret_cast<sockaddr*>(&client_addr), &client_len);
 
         if (client_socket >= 0) {
@@ -683,14 +682,12 @@ void OAuthClient::serverLoop() {
                 std::regex error_regex(R"(GET /callback\?.*error=([^&\s]+))");
 
                 std::smatch match;
-                if (std::regex_search(request, match, code_regex)) {
-                    received_auth_code_ = match[1].str();
-                }
-                if (std::regex_search(request, match, state_regex)) {
-                    received_state_ = match[1].str();
-                }
-                if (std::regex_search(request, match, error_regex)) {
-                    received_error_ = match[1].str();
+                is_callback = request.compare(0, 14, "GET /callback?") == 0;
+                {
+                    std::lock_guard<std::mutex> lock(callback_mutex_);
+                    if (std::regex_search(request, match, code_regex)) received_auth_code_ = match[1].str();
+                    if (std::regex_search(request, match, state_regex)) received_state_ = match[1].str();
+                    if (std::regex_search(request, match, error_regex)) received_error_ = match[1].str();
                 }
 
                 // Send success response
@@ -705,7 +702,7 @@ void OAuthClient::serverLoop() {
             }
 
             close(client_socket);
-            server_running_ = false; // Stop after handling one request
+            if (is_callback) server_running_ = false;  // done after the callback (not after e.g. /favicon.ico)
         } else {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
@@ -850,7 +847,79 @@ std::string OAuthClient::makeHttpRequest(const std::string& url, const std::stri
     
     return response;
 #else
-    // Linux implementation would use libcurl
-    return "";
+    // Plain HTTP/1.1 over a socket (no TLS library): enough for local model servers and tests.
+    const std::string prefix = "http://";
+    if (url.compare(0, prefix.size(), prefix) != 0) {
+        std::cerr << "HTTP request failed: only http:// URLs are supported on this platform (" << url << ")" << std::endl;
+        return "";
+    }
+    size_t hostEnd = url.find('/', prefix.size());
+    std::string hostPort = url.substr(prefix.size(), hostEnd == std::string::npos ? std::string::npos : hostEnd - prefix.size());
+    std::string path = hostEnd == std::string::npos ? "/" : url.substr(hostEnd);
+    std::string host = hostPort, port = "80";
+    size_t colon = hostPort.rfind(':');
+    if (colon != std::string::npos) { host = hostPort.substr(0, colon); port = hostPort.substr(colon + 1); }
+
+    addrinfo hints = {};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    addrinfo* found = nullptr;
+    if (getaddrinfo(host.c_str(), port.c_str(), &hints, &found) != 0 || !found) {
+        std::cerr << "HTTP request failed: cannot resolve " << host << std::endl;
+        return "";
+    }
+    int fd = -1;
+    for (addrinfo* a = found; a && fd < 0; a = a->ai_next) {
+        fd = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
+        if (fd >= 0 && connect(fd, a->ai_addr, a->ai_addrlen) != 0) { close(fd); fd = -1; }
+    }
+    freeaddrinfo(found);
+    if (fd < 0) {
+        std::cerr << "HTTP request failed: cannot connect to " << hostPort << std::endl;
+        return "";
+    }
+
+    std::ostringstream req;
+    req << method << " " << path << " HTTP/1.1\r\nHost: " << hostPort << "\r\nConnection: close\r\n"
+        << "User-Agent: Quanta Haba OAuth Client/1.0\r\n";
+    for (const auto& h : headers) req << h.first << ": " << h.second << "\r\n";
+    if (!body.empty() || method == "POST" || method == "PUT") req << "Content-Length: " << body.size() << "\r\n";
+    req << "\r\n" << body;
+    std::string out = req.str();
+    for (size_t sent = 0; sent < out.size();) {
+        ssize_t n = send(fd, out.data() + sent, out.size() - sent, 0);
+        if (n <= 0) { close(fd); return ""; }
+        sent += static_cast<size_t>(n);
+    }
+    std::string raw;
+    char buf[4096];
+    for (;;) {
+        pollfd p = {fd, POLLIN, 0};
+        if (poll(&p, 1, 30000) <= 0) break;  // 30 s without data: give up
+        ssize_t n = recv(fd, buf, sizeof buf, 0);
+        if (n <= 0) break;
+        raw.append(buf, static_cast<size_t>(n));
+    }
+    close(fd);
+
+    size_t headerEnd = raw.find("\r\n\r\n");
+    if (headerEnd == std::string::npos) return "";
+    std::string head = raw.substr(0, headerEnd), content = raw.substr(headerEnd + 4);
+    std::string lowerHead = head;
+    std::transform(lowerHead.begin(), lowerHead.end(), lowerHead.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (lowerHead.find("transfer-encoding: chunked") != std::string::npos) {
+        std::string decoded;
+        size_t pos = 0;
+        while (pos < content.size()) {
+            size_t lineEnd = content.find("\r\n", pos);
+            if (lineEnd == std::string::npos) break;
+            size_t size = std::strtoul(content.substr(pos, lineEnd - pos).c_str(), nullptr, 16);
+            if (size == 0) break;
+            decoded += content.substr(lineEnd + 2, size);
+            pos = lineEnd + 2 + size + 2;
+        }
+        content = decoded;
+    }
+    return content;
 #endif
 }

@@ -25,3 +25,12 @@
 - restriction_numeric_output_only = 1
 - restriction_fact_grounded_discovery = 1
 - restriction_zero_hardcoded_paths = 1
+
+## Test Expansion Checkin (v1.6)
+- REASONING
+- objective: repair the SDD harness and extend it to the graphics, selection, i18n, theme, installer,
+  parser-robustness and toolkit features; add native C++ BDD scenarios under tests/bdd
+- restriction_no_external_libs = 1 (standard library + project sources only)
+- restriction_fact_grounded_discovery = 1 (expected values live in facts/, gaps included)
+- restriction_zero_hardcoded_paths = 1 (repository root discovered at run time)
+- END

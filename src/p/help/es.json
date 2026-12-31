@@ -1,0 +1,56 @@
+{
+ "@language": "Español",
+ "@note": "Help topics shown by Help ▸ Help Contents… in every editor. Lines starting with '## ' are subheadings.",
+ "topics": [
+  {
+   "id": "getting_started",
+   "title": "Primeros pasos",
+   "body": "El Editor Haba crea presentaciones estructuradas (.haba) y documentos 2D, 3D y de animación (.habab).\n\n## Crear y abrir documentos\n• Archivo ▸ Nuevo… (Ctrl+N) pregunta el tipo: Presentación, Gráficos 2D, Modelo 3D, Animación 2D o Animación 3D.\n• Archivo ▸ Abrir… (Ctrl+O) abre presentaciones .haba y documentos gráficos .habab.\n• Archivo ▸ Guardar (Ctrl+S) y Guardar como… (Ctrl+Shift+S) escriben el documento activo.\n\n## Espacios de trabajo\n• Ver ▸ Editor de presentaciones muestra el espacio de trabajo .haba.\n• Ver ▸ Editor de gráficos (2D / 3D) muestra el documento gráfico abierto.\n• La barra de título muestra el nombre del documento, su tipo y * cuando hay cambios sin guardar.\n\n## Obtener ayuda\n• Ayuda ▸ Contenido de la ayuda… (F1) abre esta ventana; escriba en el campo de búsqueda para encontrar un tema.\n• Ayuda ▸ Atajos de teclado enumera todos los atajos."
+  },
+  {
+   "id": "presentation",
+   "title": "Editor de presentaciones",
+   "body": "Un documento .haba tiene cuatro capas: contenido, presentación (contenedores emparejados con estilos por orden), script y tareas.\n\n## Edición\n• Edite el documento a la izquierda; la Vista previa WYSIWYG se actualiza mientras escribe.\n• La Capa de script inferior refleja la <script_layer> del documento.\n• Actualizar vista previa refresca la vista previa de inmediato.\n\n## Paneles\n• Esquema de símbolos enumera las funciones, clases y variables del script.\n• Explorador TODO enumera los comentarios // TODO: del script.\n• Salida de consola muestra los mensajes del editor y sus herramientas.\n• Tareas pendientes reúne los elementos TODO como tareas.\n\n## Más\n• Edición ▸ Buscar… (Ctrl+F) busca en el texto (editor C++).\n• Edición ▸ Grabar macro / Reproducir macro repiten el texto escrito (editor C++).\n• Herramientas ▸ Ejecutar script ejecuta la capa de script en un navegador y recoge su salida de consola (editor Python).\n• Exportar ▸ Exportar a HTML escribe una página web del documento."
+  },
+  {
+   "id": "modeling",
+   "title": "Modelado y escultura 3D",
+   "body": "## Objetos\n• Añadir ▾ inserta un cubo, plano, esfera UV, icoesfera, cilindro, cono o toro, o importa un archivo OBJ.\n• Duplicar, Eliminar, Subdividir, Suavizar y Fotograma actúan sobre la selección.\n• Los campos de Transformación fijan posición, rotación y escala; pulse Intro para aplicar.\n• Material fija el color base, la rugosidad, lo metálico y la emisión.\n\n## Visualización\n• Arrastre con el botón central o derecho para orbitar, Mayús+arrastrar para desplazar, la rueda para acercar.\n• F encuadra la selección. Sombreado alterna entre Sólido, Iluminado y Normales; Alambre y Rejilla activan superposiciones.\n\n## Escultura\n• Tab alterna entre los modos Objeto y Esculpir.\n• Elija un pincel (Dibujar, Inflar, Suavizar, Aplanar, Pellizcar, Agarrar, Pliegue) y arrastre sobre la malla.\n• [ y ] cambian el radio del pincel; mantenga Ctrl para invertirlo. Simetría X refleja los trazos.\n• Subdivida primero la malla para más detalle. Cada trazo es un paso de deshacer."
+  },
+  {
+   "id": "drawing",
+   "title": "Dibujo 2D",
+   "body": "## Herramientas\n• Seleccionar: haga clic en una forma para seleccionarla y arrástrela para moverla. Las flechas la desplazan (Mayús: 10 unidades).\n• Rectángulo, Elipse, Línea y Pluma: arrastre sobre la página para dibujar.\n• Polígono: haga clic para añadir puntos; doble clic o Intro para cerrar, Esc para cancelar.\n\n## Estilo\n• Relleno y Trazo eligen colores; «ninguno» los desactiva. El campo de grosor fija el ancho del trazo y Opacidad la transparencia.\n• Cambiar el estilo también cambia las formas seleccionadas.\n\n## Capas y lienzo\n• Capas (superior primero): + añade, − elimina, Mostrar/Ocultar y Bloquear actúan sobre la capa activa. No se puede dibujar en capas bloqueadas u ocultas.\n• El panel Forma edita desplazamiento, rotación y escala, y sube, baja, duplica o elimina formas.\n• Lienzo fija el tamaño de la página y el color de fondo. La rueda acerca; Ajustar y 100% restablecen la vista."
+  },
+  {
+   "id": "selection",
+   "title": "Seleccionar objetos y menús contextuales",
+   "body": "## Seleccionar varios objetos\n• Mayús+clic o Ctrl+clic añade o quita un objeto (en 2D: con la herramienta Seleccionar).\n• Arrastre en un espacio vacío para dibujar un cuadro de selección (3D: objetos cuyo origen queda dentro; 2D: formas que toca el cuadro). Mantenga Mayús o Ctrl (2D: Ctrl) para añadir a la selección.\n• Ctrl+A lo selecciona todo. Un clic en un espacio vacío anula la selección.\n• El esquema 3D también admite Ctrl+clic y Mayús+clic.\n• Eliminar, duplicar, mover, desplazar, ocultar, color, subdividir, suavizar y claves se aplican a todos los objetos seleccionados. Los campos de transformación muestran el objeto activo y cambian todos los seleccionados en la misma cantidad.\n\n## Menús contextuales\n• Clic derecho en un objeto o forma abre su menú; antes se selecciona si no lo estaba.\n• Clic derecho en un espacio vacío abre el menú de la escena (añadir objetos, seleccionar todo, encuadrar todo).\n• En el modo Esculpir el menú contextual elige el pincel.\n• El esquema y la lista de capas tienen sus propios menús. Arrastrar con el botón derecho sigue orbitando (3D) o desplazando (2D).\n\n## Posición del cursor\n• La esquina superior derecha de la vista muestra la posición bajo el cursor: X y Z sobre la rejilla en 3D, píxeles del lienzo en 2D."
+  },
+  {
+   "id": "animation",
+   "title": "Animación",
+   "body": "Los documentos de Animación 2D y 3D tienen una línea de tiempo bajo la vista.\n\n## Línea de tiempo\n• Arrastre sobre la franja o use los botones para cambiar de fotograma; ▶ reproduce y Bucle repite el rango.\n• Inicio, Fin y FPS fijan el rango de fotogramas y la velocidad de reproducción.\n\n## Claves\n• ◆ Clave guarda la pose de la selección en el fotograma actual; ✕ Clave elimina las claves de ese fotograma.\n• La lista de interpolación elige cómo se mezclan las siguientes claves: Escalón, Lineal, Suave o Suavizar.\n• Editar un valor animado actualiza automáticamente su clave en el fotograma actual.\n• 3D: ◆ Cámara guarda la cámara de render que usa Renderizar animación.\n• 2D: Papel cebolla muestra los fotogramas vecinos mientras no se reproduce."
+  },
+  {
+   "id": "rendering",
+   "title": "Renderizado y exportación",
+   "body": "## Imágenes\n• Renderizar… (Archivo ▸ Renderizar imagen…) renderiza el fotograma actual. En 3D usa el trazador de rayos multihilo con muestras, rebotes de reflexión, oclusión ambiental y un suelo opcional con sombras.\n• El visor de imágenes guarda el resultado como PNG.\n\n## Animaciones\n• Archivo ▸ Renderizar animación… escribe un PNG por fotograma en una carpeta; los fotogramas 3D pueden trazarse con rayos.\n• El renderizado se ejecuta en segundo plano: el diálogo muestra el progreso y puede cancelarse.\n\n## Intercambio\n• Archivo ▸ Importar OBJ… / Exportar OBJ… intercambian mallas con otras herramientas 3D.\n• Exportar ▸ Exportar a HTML convierte una presentación en una página web (el contenido se escribe como HTML).\n• La herramienta de línea de órdenes habab-tool crea, inspecciona, renderiza y convierte archivos .habab."
+  },
+  {
+   "id": "shortcuts",
+   "title": "Atajos de teclado",
+   "body": "En macOS use ⌘ en lugar de Ctrl.\n\n## Archivos\n• Ctrl+N  Nuevo documento\n• Ctrl+O  Abrir\n• Ctrl+S  Guardar        Ctrl+Shift+S  Guardar como\n• Ctrl+,  Configuración\n• F1  Ayuda\n\n## Edición\n• Ctrl+Z  Deshacer        Ctrl+Y / Ctrl+Shift+Z  Rehacer\n• Ctrl+F  Buscar en la presentación (editor C++)\n• Ctrl+A  Seleccionar todo (texto, u objetos en una vista)\n\n## Vistas\n• Ctrl+D  Duplicar        Supr  Eliminar la selección\n• F  Encuadrar la selección (3D)        Tab  Modo Objeto / Esculpir (3D)\n• [ y ]  Tamaño del pincel (3D)        Flechas  Desplazar (2D, Mayús: 10 unidades)\n• Intro / Esc  Cerrar / cancelar un polígono (2D)\n\n## Menús\n• F10 abre la barra de menús; Alt+letra abre un menú.\n• Tab / Mayús+Tab o ← / → cambian de menú, ↑ / ↓ eligen, Intro ejecuta y Esc cierra."
+  },
+  {
+   "id": "tools",
+   "title": "Asistente LLM, perfiles y Git",
+   "body": "## Asistente LLM\n• Modelos externos enumera los perfiles OAuth de oauth_profiles.json en la carpeta de configuración de QuantaHaba; elija allí el activo.\n• Asistente LLM ▸ Ejecutar demo del modelo envía cada línea «TODO:» de la presentación al modelo y la marca «DONE:» con la respuesta.\n\n## Menú Herramientas\n• Información del documento resume el documento activo.\n• Estado de Git, Preparar archivo actual en Git, Commit de Git… y Registro de Git trabajan sobre el repositorio que contiene el archivo abierto."
+  },
+  {
+   "id": "settings",
+   "title": "Temas e idiomas",
+   "body": "## Configuración\n• Archivo ▸ Configuración… (Ctrl+,) elige el tema de color (Invernadero, Clásico, Oscuro, Alto contraste) y el idioma de la interfaz (English, Español, Français, Deutsch, 日本語).\n• Los cambios se aplican de inmediato; los documentos abiertos, incluidos los cambios sin guardar, se conservan.\n• Las preferencias se guardan en ~/.quanta_haba/settings.json y las comparten los editores C++ y Python."
+  }
+ ]
+}

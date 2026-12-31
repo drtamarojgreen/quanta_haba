@@ -4,3 +4,6 @@ Is editor_logic_parity_required = true
 Is toggle_comment_operational = true
 Is include_guard_generation_operational = true
 Is python_main_guard_check_operational = true
+# Known gap: src/p/display.py binds editor.toggle_comment, but HabaEditor (src/p/editor.py)
+# does not define it; display.py is not used by the current editor.
+Is python_toggle_comment_present = false

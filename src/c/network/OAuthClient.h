@@ -5,12 +5,15 @@
 #include <vector>
 #include <map>
 #include <chrono>
+#include <atomic>
+#include <functional>
+#include <mutex>
 #include <thread>
 
 #ifdef _WIN32
-#include <windows.h>
-#include <winsock2.h>
+#include <winsock2.h>  // must precede windows.h
 #include <ws2tcpip.h>
+#include <windows.h>
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "crypt32.lib")
 #pragma comment(lib, "winhttp.lib")
@@ -58,6 +61,19 @@ public:
     std::string callModel(const std::string& prompt, const std::map<std::string, std::string>& params = {});
     void logout();
 
+    // Opens the authorization URL in the user's browser. Replaceable (tests sign in without a
+    // browser); the default starts the system browser directly, without a shell.
+    static std::function<void(const std::string& url)> urlOpener;
+    // Port of the local callback server: the port in redirect_uri (default 8080).
+    int callbackPort() const;
+    // Minimal HTTP/1.1 client used for the token and model endpoints: WinHTTP on Windows; on other
+    // systems plain http:// over sockets (local model servers), https:// is reported as unsupported.
+    static std::string makeHttpRequest(const std::string& url, const std::string& method,
+                                       const std::map<std::string, std::string>& headers,
+                                       const std::string& body);
+    static std::string urlEncode(const std::string& value);
+    static std::string joinScopes(const std::vector<std::string>& scopes);
+
 private:
     OAuthConfig config_;
     TokenData token_data_;
@@ -67,7 +83,8 @@ private:
 
     // For local server
     std::thread server_thread_;
-    bool server_running_ = false;
+    std::atomic<bool> server_running_{false};
+    std::mutex callback_mutex_;  // guards received_* (written by the server thread)
     std::string received_auth_code_;
     std::string received_state_;
     std::string received_error_;
@@ -94,11 +111,6 @@ private:
     static std::string generateRandomString(size_t length);
     static std::string base64UrlEncode(const std::string& input);
     static std::string sha256(const std::string& input);
-    static std::string urlEncode(const std::string& value);
-    static std::string joinScopes(const std::vector<std::string>& scopes);
-    static std::string makeHttpRequest(const std::string& url, const std::string& method,
-                                     const std::map<std::string, std::string>& headers,
-                                     const std::string& body);
 };
 
 #endif // OAUTH_CLIENT_H

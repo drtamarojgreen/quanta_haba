@@ -16,13 +16,15 @@ dependencies = [
     "requests",
     "requests-oauthlib",
     "keyring",
-    "selenium",
 ]
 
 [tool.setuptools]
 package-dir = {"" = "src/p"}
 packages = ["."]
 include-package-data = true
+
+[tool.setuptools.package-data]
+"." = ["locales/*.json"]
 
 [project.scripts]
 haba-editor = "editor:main"

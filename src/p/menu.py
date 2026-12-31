@@ -4,6 +4,29 @@ import tkinter.font as tkFont
 import subprocess
 import os
 
+try:
+    from .i18n import tr
+    from .help_window import GRAPHICS_TOPIC, SHORTCUTS_TOPIC, show_help
+except ImportError:
+    from i18n import tr
+    from help_window import GRAPHICS_TOPIC, SHORTCUTS_TOPIC, show_help
+
+def enable_menu_tab_navigation(root):
+    """Tab / Shift+Tab in an open menu move to the next / previous menu of the menu bar (like the
+    arrow keys), matching the C++ editor. F10 already opens the first menu. Applies to Tk-drawn
+    menus (X11); Windows and macOS show native menus, which Tk does not let scripts intercept."""
+    def move(event, direction):
+        # Menus posted from the menu bar are Tk-internal clones (".#!menu.#!menu#!menu"), so
+        # event.widget may be a plain path string: call Tcl with the path.
+        try:
+            root.tk.call("tk::MenuNextMenu", str(event.widget), direction)
+        except tk.TclError:
+            pass
+        return "break"  # keep the default Tab binding from moving the focus elsewhere
+    root.bind_class("Menu", "<Tab>", lambda e: move(e, "right"))
+    root.bind_class("Menu", "<<PrevWindow>>", lambda e: move(e, "left"))  # Shift+Tab on every platform
+
+
 class MenuBar:
     """
     Manages the creation of the menu bar and its associated commands for the QuantaDemoWindow.
@@ -18,6 +41,7 @@ class MenuBar:
         self.window = window
         self.menubar = tk.Menu(self.window.master)
         self.window.master.config(menu=self.menubar)
+        enable_menu_tab_navigation(self.window.master)
         self.active_profile_var = tk.StringVar()
 
         # Determine which menu to create based on the window type
@@ -37,7 +61,7 @@ class MenuBar:
         """Updates or creates the 'External Models' menu with dynamic profiles."""
         # Find the 'External Models' menu or create it if it doesn't exist
         try:
-            menu_index = self.menubar.index("External Models")
+            menu_index = self.menubar.index(tr("External Models"))
             # Menu exists, clear it before repopulating
             # We fetch the existing menu object instead of creating a new one
             external_menu = self.menubar.nametowidget(self.menubar.entrycget(menu_index, "menu"))
@@ -45,18 +69,18 @@ class MenuBar:
         except tk.TclError:
             # Menu doesn't exist, create it
             external_menu = tk.Menu(self.menubar, tearoff=0)
-            self.menubar.add_cascade(label="External Models", menu=external_menu)
+            self.menubar.add_cascade(label=tr("External Models"), menu=external_menu)
 
-        external_menu.add_command(label="Configure Profiles...", command=self.window.open_config_dialog, accelerator="Ctrl+M")
+        external_menu.add_command(label=tr("Configure Profiles..."), command=self.window.open_config_dialog, accelerator="Ctrl+M")
         external_menu.add_separator()
 
         # --- Dynamic Profile Selection ---
         profiles_menu = tk.Menu(external_menu, tearoff=0)
-        external_menu.add_cascade(label="Select Active Profile", menu=profiles_menu)
+        external_menu.add_cascade(label=tr("Select Active Profile"), menu=profiles_menu)
 
         profiles = self.window.config_manager.get_profile_names()
         if not profiles:
-            profiles_menu.add_command(label="No profiles configured", state="disabled")
+            profiles_menu.add_command(label=tr("No profiles configured"), state="disabled")
         else:
             # Set the first profile as active if none is selected or the active one was deleted
             if self.window.active_profile_name not in profiles:
@@ -74,85 +98,150 @@ class MenuBar:
                 )
 
         external_menu.add_separator()
-        external_menu.add_command(label="Connect Active Profile", command=self.window.connect_external_model)
-        external_menu.add_command(label="Check Authentication Status", command=self.window.check_auth_status_info)
+        external_menu.add_command(label=tr("Connect Active Profile"), command=self.window.connect_external_model)
+        external_menu.add_command(label=tr("Check Authentication Status"), command=self.window.check_auth_status_info)
         external_menu.add_separator()
-        external_menu.add_command(label="Disconnect External Model", command=self.window.disconnect_external_model)
+        external_menu.add_command(label=tr("Disconnect External Model"), command=self.window.disconnect_external_model)
 
     def create_demo_menu(self):
         """Creates the menu for the QuantaDemoWindow."""
         # --- File Menu ---
         file_menu = tk.Menu(self.menubar, tearoff=0)
-        self.menubar.add_cascade(label="File", menu=file_menu)
-        file_menu.add_command(label="New Prompt", command=self.window.new_prompt)
-        file_menu.add_command(label="Load Prompt...", command=self.window.load_prompt)
-        file_menu.add_command(label="Save Prompt As...", command=self.window.save_prompt)
+        self.menubar.add_cascade(label=tr("File"), menu=file_menu)
+        file_menu.add_command(label=tr("New Prompt"), command=self.window.new_prompt)
+        file_menu.add_command(label=tr("Load Prompt..."), command=self.window.load_prompt)
+        file_menu.add_command(label=tr("Save Prompt As..."), command=self.window.save_prompt)
         file_menu.add_separator()
-        file_menu.add_command(label="Launch Code Editor", command=self.window.launch_haba_editor)
+        file_menu.add_command(label=tr("Launch Code Editor"), command=self.window.launch_haba_editor)
         file_menu.add_separator()
-        file_menu.add_command(label="Exit", command=self.window.master.quit)
+        file_menu.add_command(label=tr("Exit"), command=self.window.master.quit)
 
         # --- Edit Menu ---
         edit_menu = tk.Menu(self.menubar, tearoff=0)
-        self.menubar.add_cascade(label="Edit", menu=edit_menu)
-        edit_menu.add_command(label="Cut", command=lambda: self.window.prompt_text.event_generate("<<Cut>>"))
-        edit_menu.add_command(label="Copy", command=lambda: self.window.prompt_text.event_generate("<<Copy>>"))
-        edit_menu.add_command(label="Paste", command=lambda: self.window.prompt_text.event_generate("<<Paste>>"))
+        self.menubar.add_cascade(label=tr("Edit"), menu=edit_menu)
+        edit_menu.add_command(label=tr("Cut"), command=lambda: self.window.prompt_text.event_generate("<<Cut>>"))
+        edit_menu.add_command(label=tr("Copy"), command=lambda: self.window.prompt_text.event_generate("<<Copy>>"))
+        edit_menu.add_command(label=tr("Paste"), command=lambda: self.window.prompt_text.event_generate("<<Paste>>"))
         edit_menu.add_separator()
-        edit_menu.add_command(label="Find...", command=self.window.find_text)
-        edit_menu.add_command(label="Replace...", command=self.window.replace_text)
+        edit_menu.add_command(label=tr("Find..."), command=self.window.find_text)
+        edit_menu.add_command(label=tr("Replace..."), command=self.window.replace_text)
 
         # --- LLM Assistant Menu ---
         llm_menu = tk.Menu(self.menubar, tearoff=0)
-        self.menubar.add_cascade(label="LLM Assistant", menu=llm_menu)
-        llm_menu.add_command(label="Process Next TODO", command=self.window.process_next_task)
+        self.menubar.add_cascade(label=tr("LLM Assistant"), menu=llm_menu)
+        llm_menu.add_command(label=tr("Process Next TODO"), command=self.window.process_next_task)
         llm_menu.add_separator()
-        llm_menu.add_command(label="Start Automation", command=self.window.start_automation)
-        llm_menu.add_command(label="Stop Automation", command=self.window.stop_automation)
+        llm_menu.add_command(label=tr("Start Automation"), command=self.window.start_automation)
+        llm_menu.add_command(label=tr("Stop Automation"), command=self.window.stop_automation)
         llm_menu.add_separator()
-        llm_menu.add_checkbutton(label="Record Macro", onvalue=True, offvalue=False, variable=self.window.is_recording_macro, command=self.window.record_macro)
-        llm_menu.add_command(label="Play Macro", command=self.window.play_macro)
+        llm_menu.add_checkbutton(label=tr("Record Macro"), onvalue=True, offvalue=False, variable=self.window.is_recording_macro, command=self.window.record_macro)
+        llm_menu.add_command(label=tr("Play Macro"), command=self.window.play_macro)
         llm_menu.add_separator()
-        llm_menu.add_command(label="Clear Console Log", command=self.window.clear_console)
-        llm_menu.add_command(label="Re-initialize Model", command=self.window.initialize_model)
+        llm_menu.add_command(label=tr("Clear Console Log"), command=self.window.clear_console)
+        llm_menu.add_command(label=tr("Re-initialize Model"), command=self.window.initialize_model)
 
         # --- External Models Menu ---
         self.update_external_models_menu()
 
         # --- Help Menu ---
         help_menu = tk.Menu(self.menubar, tearoff=0)
-        self.menubar.add_cascade(label="Help", menu=help_menu)
-        help_menu.add_command(label="LLM Assistant Guide", command=self.show_llm_guide)
-        help_menu.add_command(label="About", command=self.show_about_demo)
+        self.menubar.add_cascade(label=tr("Help"), menu=help_menu)
+        help_menu.add_command(label=tr("LLM Assistant Guide"), command=self.show_llm_guide)
+        help_menu.add_command(label=tr("About"), command=self.show_about_demo)
 
     def create_editor_menu(self):
         """Creates the menu for the HabaEditor."""
-        # File menu
+        # --- File Menu ---
         file_menu = tk.Menu(self.menubar, tearoff=0)
-        self.menubar.add_cascade(label="File", menu=file_menu)
-        file_menu.add_command(label="Load", command=self.window.load_file)
-        file_menu.add_command(label="Save", command=self.window.save_file)
+        self.menubar.add_cascade(label=tr("File"), menu=file_menu)
+        file_menu.add_command(label=tr("New..."), command=self.window.new_file, accelerator="Ctrl+N")
+        file_menu.add_command(label=tr("Open..."), command=self.window.open_file, accelerator="Ctrl+O")
+        file_menu.add_command(label=tr("Save"), command=self.window.save_file, accelerator="Ctrl+S")
+        file_menu.add_command(label=tr("Save As..."), command=self.window.save_file_as, accelerator="Ctrl+Shift+S")
         file_menu.add_separator()
-        file_menu.add_command(label="Exit", command=self.window.master.quit)
+        file_menu.add_command(label=tr("Import OBJ..."), command=self.window.import_obj)
+        file_menu.add_command(label=tr("Export OBJ..."), command=self.window.export_obj)
+        file_menu.add_separator()
+        file_menu.add_command(label=tr("Render Image..."), command=self.window.render_image)
+        file_menu.add_command(label=tr("Render Animation..."), command=self.window.render_animation)
+        file_menu.add_separator()
+        file_menu.add_command(label=tr("Settings..."), command=self.window.open_settings, accelerator="Ctrl+,")
+        file_menu.add_separator()
+        file_menu.add_command(label=tr("Exit"), command=getattr(self.window, 'confirm_exit', self.window.master.quit))
 
         # --- Edit Menu ---
         edit_menu = tk.Menu(self.menubar, tearoff=0)
-        self.menubar.add_cascade(label="Edit", menu=edit_menu)
+        self.menubar.add_cascade(label=tr("Edit"), menu=edit_menu)
+        edit_menu.add_command(label=tr("Undo"), command=self.window.undo, accelerator="Ctrl+Z")
+        edit_menu.add_command(label=tr("Redo"), command=self.window.redo, accelerator="Ctrl+Y")
+
+        # --- View Menu: the presentation editor is one workspace among others ---
+        self.workspace_var = tk.StringVar(value=getattr(self.window, 'workspace', 'presentation'))
+        view_menu = tk.Menu(self.menubar, tearoff=0)
+        self.menubar.add_cascade(label=tr("View"), menu=view_menu)
+        view_menu.add_radiobutton(label=tr("Presentation Editor"), value="presentation", variable=self.workspace_var,
+                                  command=self.window.show_presentation_editor)
+        view_menu.add_radiobutton(label=tr("Graphics Editor (2D / 3D)"), value="graphics", variable=self.workspace_var,
+                                  command=self.window.show_graphics_editor)
 
         # --- LLM Assistant Menu ---
         llm_menu = tk.Menu(self.menubar, tearoff=0)
-        self.menubar.add_cascade(label="LLM Assistant", menu=llm_menu)
-        llm_menu.add_command(label="Launch Quanta Demo", command=self.window.launch_quanta_demo)
+        self.menubar.add_cascade(label=tr("LLM Assistant"), menu=llm_menu)
+        llm_menu.add_command(label=tr("Launch Quanta Demo"), command=self.window.launch_quanta_demo)
         llm_menu.add_separator()
-        llm_menu.add_command(label="Run Script", command=self.window.run_script)
+        llm_menu.add_command(label=tr("Run Script"), command=self.window.run_script)
 
         # --- External Models Menu ---
         self.update_external_models_menu()
 
         # --- Export Menu ---
         export_menu = tk.Menu(self.menubar, tearoff=0)
-        self.menubar.add_cascade(label="Export", menu=export_menu)
-        export_menu.add_command(label="Export to HTML", command=self.window.export_html)
+        self.menubar.add_cascade(label=tr("Export"), menu=export_menu)
+        export_menu.add_command(label=tr("Export to HTML"), command=self.window.export_html)
+        export_menu.add_command(label=tr("Export Render to PNG..."), command=self.window.render_image)
+        export_menu.add_command(label=tr("Export OBJ..."), command=self.window.export_obj)
+
+        # --- Tools Menu: integration tools for presentation and 3D development ---
+        tools_menu = tk.Menu(self.menubar, tearoff=0)
+        self.menubar.add_cascade(label=tr("Tools"), menu=tools_menu)
+        tools_menu.add_command(label=tr("Run Script"), command=self.window.run_script)
+        tools_menu.add_command(label=tr("Document Info"), command=self.window.show_document_info)
+        tools_menu.add_command(label=tr("Settings..."), command=self.window.open_settings)
+        tools_menu.add_separator()
+        tools_menu.add_command(label=tr("Git Status"), command=self.git_status)
+        tools_menu.add_command(label=tr("Git Stage Current File"), command=self.git_stage_file)
+        tools_menu.add_command(label=tr("Git Commit..."), command=self.git_commit)
+        tools_menu.add_command(label=tr("Git Log"), command=self.git_log)
+
+        # --- Help Menu ---
+        help_menu = tk.Menu(self.menubar, tearoff=0)
+        self.menubar.add_cascade(label=tr("Help"), menu=help_menu)
+        help_menu.add_command(label=tr("Help Contents..."), command=self.show_help, accelerator="F1")
+        help_menu.add_command(label=tr("Keyboard Shortcuts"), command=lambda: self.show_help(SHORTCUTS_TOPIC))
+        help_menu.add_command(label=tr("Graphics Guide"), command=self.show_graphics_guide)
+        help_menu.add_separator()
+        help_menu.add_command(label=tr("About"), command=self.show_about_editor)
+
+    def show_help(self, topic_id=""):
+        """Help ▸ Help Contents… (F1): the shared help topics in the current language."""
+        return show_help(self.window.master, topic_id)
+
+    def show_graphics_guide(self):
+        return self.show_help(GRAPHICS_TOPIC)
+
+    def show_about_editor(self):
+        try:
+            try:
+                from . import habagfx
+            except ImportError:
+                import habagfx
+            engine = f"{habagfx.version()} - {habagfx.thread_count()} threads"
+        except Exception as exc:  # library not built
+            engine = tr("graphics engine unavailable ({error})").format(error=exc.__class__.__name__)
+        messagebox.showinfo(
+            tr("About Haba Editor"),
+            tr("Haba Editor") + "\n\n" + tr("Presentation, 2D, 3D and animation authoring for QuantaHaba.") + "\n\n" + engine
+        )
 
     def set_language(self):
         """Calls the editor's method to update the language."""
@@ -160,7 +249,7 @@ class MenuBar:
 
     def show_llm_guide(self):
         messagebox.showinfo(
-            "LLM Assistant Guide",
+            tr("LLM Assistant Guide"),
             "The LLM Assistant processes tasks in the Prompt Editor.\n\n"
             "1. Write tasks starting with 'TODO:'.\n"
             "2. Use 'Process Next TODO' to run one task.\n"
@@ -170,7 +259,7 @@ class MenuBar:
 
     def show_about_demo(self):
         messagebox.showinfo(
-            "About Quanta Haba Demo",
+            tr("About Quanta Haba Demo"),
             "Quanta Haba Demo\n\nVersion 1.2\n\nA demonstration of a text editor with LLM-powered automation."
         )
 

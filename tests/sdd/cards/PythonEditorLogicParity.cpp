@@ -1,41 +1,29 @@
-#include <iostream>
-#include <map>
+#include <algorithm>
 #include <string>
-#include <fstream>
-#include "../cpp/util/fact_utils.h"
+#include "fact_utils.h"
 
 using namespace Sorrel::Sdd::Util;
 
-void write_checkout(const std::string& key, const std::string& value) {
-    std::ofstream out("tests/sorrel/sdd/checkouts/editor_logic_parity.checkout", std::ios::app);
-    out << key << " = " << value << std::endl;
-}
-
 /**
- * @Card: python_editor_logic_parity_verification
+ * @Card: python_editor_logic_parity
  * @Is editor_logic_parity_required == true
- * @Results python_editor_logic_parity_operational == true
+ * @Results python_main_guard_check_operational == true
+ * @Results python_toggle_comment_present == (fact)   documented gap, see editor_logic_parity.facts
  */
-void python_editor_logic_parity_card(const std::map<std::string, std::string>& facts) {
-    std::ifstream editor_src("src/p/editor.py");
-    std::string editor_content((std::istreambuf_iterator<char>(editor_src)), std::istreambuf_iterator<char>());
-
-    std::ifstream search_src("src/p/search.py");
-    std::string search_content((std::istreambuf_iterator<char>(search_src)), std::istreambuf_iterator<char>());
-
-    bool has_toggle = editor_content.find("def toggle_comment") != std::string::npos;
-    bool has_guard = search_content.find("def check_main_guard") != std::string::npos;
-
-    write_checkout("python_editor_toggle_comment", has_toggle ? "Found" : "Missing (Gap Detected)");
-    write_checkout("python_editor_main_guard", has_guard ? "Verified" : "Missing");
-
-    bool operational = has_toggle && has_guard;
-    std::cout << "python_editor_logic_parity_operational = " << (operational ? "true" : "false") << std::endl;
+void python_editor_logic_card(Card& card) {
+    std::string editor = readSource("src/p/editor.py");
+    std::string search = readSource("src/p/search.py");
+    bool toggle = contains(editor, "def toggle_comment");
+    bool guard = contains(search, "def check_main_guard");
+    card.checkout("python_editor_toggle_comment", toggle ? "Found" : "Missing (Gap Detected)");
+    card.checkout("python_editor_main_guard", guard ? "Verified" : "Missing");
+    card.result("python_toggle_comment_present", toggle);
+    card.result("python_main_guard_check_operational", guard);
 }
 
 int main() {
-    auto facts = FactReader::readFacts("editor_logic_parity.facts");
-    std::cout << "[SDD Card: python_editor_logic_parity_verification]" << std::endl;
-    python_editor_logic_parity_card(facts);
-    return 0;
+    Card card("editor_logic_parity.facts", "editor_logic_parity");
+    card.begin("python_editor_logic_parity");
+    python_editor_logic_card(card);
+    return card.exitCode();
 }

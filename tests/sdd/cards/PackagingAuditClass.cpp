@@ -1,48 +1,41 @@
-#include <iostream>
-#include <fstream>
 #include <string>
-#include <vector>
 #include <sys/stat.h>
-#include <map>
-#include "../cpp/util/fact_utils.h"
+#include <vector>
+#include "fact_utils.h"
 
 using namespace Sorrel::Sdd::Util;
 
-bool fileExists(const std::string& name) {
-    struct stat buffer;
-    return (stat(name.c_str(), &buffer) == 0);
+namespace {
+bool fileExists(const fs::path& p) {
+    std::error_code ec;
+    return fs::exists(p, ec);
 }
-
-long getFileSize(const std::string& filename) {
-    struct stat stat_buf;
-    int rc = stat(filename.c_str(), &stat_buf);
-    return rc == 0 ? stat_buf.st_size : -1;
+long long fileSize(const fs::path& p) {
+    std::error_code ec;
+    auto n = fs::file_size(p, ec);
+    return ec ? -1 : static_cast<long long>(n);
 }
+}  // namespace
 
-void packaging_audit_card(const std::map<std::string, std::string>& facts) {
-    std::string build_dir = facts.count("build_directory") ? facts.at("build_directory") : "build/package";
-    std::string dist_dir = facts.count("dist_directory") ? facts.at("dist_directory") : "dist";
-    std::string version = facts.count("package_version") ? facts.at("package_version") : "1.0.0";
-
-    std::vector<std::string> required = {
-        build_dir + "/editor.py",
-        build_dir + "/haba_parser.py",
-        build_dir + "/haba-converter",
-        build_dir + "/configuration/model_config.json",
-        build_dir + "/README.md"
-    };
-
+/**
+ * @Card: packaging_audit
+ * @Is required_artifact_count == 5
+ * @Results package_integrity_operational == true   (run after `make package`; SDD_PACKAGING=1)
+ */
+void packaging_audit_card(Card& card) {
+    std::string build_dir = card.fact("build_directory", "build/package");
+    std::string dist_dir = card.fact("dist_directory", "dist");
+    std::string version = card.fact("package_version", "1.0.0");
+    int required_count = std::stoi(card.fact("required_artifact_count", "5"));
+    // Directories in the facts are relative to tests/sdd (the historical layout).
+    fs::path base = repoPath("tests/sdd");
+    std::vector<std::string> required = {"editor.py", "haba_parser.py", "haba-converter", "configuration/model_config.json", "README.md"};
     int found = 0;
-    for (const auto& file : required) {
-        if (fileExists(file)) found++;
-    }
-
-    std::string archive = dist_dir + "/quanta-haba-" + version + ".tar.gz";
-    long size = getFileSize(archive);
-
-    std::cout << "required_files_found = " << found << std::endl;
-    std::cout << "package_archive_size_bytes = " << size << std::endl;
-    std::cout << "package_integrity_operational = " << (found == 5 ? 1 : 0) << std::endl;
+    for (const auto& f : required)
+        if (fileExists(base / build_dir / f)) found++;
+    card.measure("required_files_found", found);
+    card.measure("package_archive_size_bytes", fileSize(base / dist_dir / ("quanta-haba-" + version + ".tar.gz")));
+    card.result("package_integrity_operational", found == required_count);
 }
 
 int main(int argc, char** argv) {
@@ -50,17 +43,14 @@ int main(int argc, char** argv) {
         std::cerr << "Usage: PackagingAuditClass [LogicalCardName]" << std::endl;
         return 1;
     }
-
     std::string card_name = argv[1];
-    auto facts = FactReader::readFacts("packaging.facts");
-
+    Card card("packaging.facts", "packaging");
     if (card_name == "packaging_audit") {
-        std::cout << "[SDD Card: packaging_audit]" << std::endl;
-        packaging_audit_card(facts);
+        card.begin("packaging_audit");
+        packaging_audit_card(card);
     } else {
         std::cerr << "Unknown logical card: " << card_name << std::endl;
         return 1;
     }
-
-    return 0;
+    return card.exitCode();
 }

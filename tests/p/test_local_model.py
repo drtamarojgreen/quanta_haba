@@ -3,14 +3,7 @@ import os
 from unittest.mock import patch, MagicMock
 import sys
 
-# Mocking all dependencies that might fail in this environment
-mock_modules = [
-    'tkinter', 'tkinter.ttk', 'tkinter.filedialog', 'tkinter.font', 'tkinter.messagebox',
-    'selenium', 'selenium.webdriver', 'selenium.webdriver.chrome.options', 'selenium.webdriver.chrome.service',
-    'requests_oauthlib', 'menu', 'haba_parser', 'components', 'script_runner', 'html_exporter', 'oauth_client', 'config_manager'
-]
-for module in mock_modules:
-    sys.modules[module] = MagicMock()
+import tempfile
 
 # Mocking QuantaDemoWindow to avoid its constructor but test its methods
 class MockQuantaDemoWindow:
@@ -113,6 +106,14 @@ class MockQuantaDemoWindow:
 class TestLocalModelIntegration(unittest.TestCase):
     def setUp(self):
         self.window = MockQuantaDemoWindow()
+        # The .quanta files these tests write go to a scratch directory, never the repository.
+        self._cwd = os.getcwd()
+        self._tmp = tempfile.TemporaryDirectory()
+        os.chdir(self._tmp.name)
+
+    def tearDown(self):
+        os.chdir(self._cwd)
+        self._tmp.cleanup()
 
     def test_load_quanta_config_success(self):
         # Create a temporary .quanta file

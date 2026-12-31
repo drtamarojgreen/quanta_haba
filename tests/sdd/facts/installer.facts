@@ -1,0 +1,8 @@
+Situation: Installers
+# scripts/install.sh (Linux/BSD/macOS) and scripts/install.ps1 (Windows)
+Is installer_defaults_to_cpp_editor = true
+Is python_editor_is_opt_in = true
+Is installer_uses_wine = false
+Is installer_uses_third_party_gui_toolkit = false
+Is installer_supports_uninstall = true
+Is installer_supports_dry_run = true

@@ -1,0 +1,7 @@
+Situation: Binary Document Format
+# .habab documents (src/c/graphics/HababIO.cpp, spec in docs/graphics_design_plan.md §5)
+Is habab_magic_signature = \x89HABAB\r\n
+Is habab_round_trip_operational = true
+Is habab_corruption_detected = true
+Is habab_truncation_detected = true
+Is habab_all_document_types_supported = true

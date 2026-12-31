@@ -1,38 +1,27 @@
-#include <iostream>
-#include <map>
+#include <algorithm>
 #include <string>
-#include <fstream>
-#include "../cpp/util/fact_utils.h"
+#include "fact_utils.h"
 
 using namespace Sorrel::Sdd::Util;
 
-void write_checkout(const std::string& key, const std::string& value) {
-    std::ofstream out("tests/sorrel/sdd/checkouts/parser_parity.checkout", std::ios::app);
-    out << key << " = " << value << std::endl;
-}
-
 /**
  * @Card: deep_python_parser_evaluation
- * @Is interface_contract_parity_required == true
- * @Results deep_python_parser_operational == true
+ * @Is json_serialization_parity_required == true
+ * @Results contract_parser_to_json_operational == true
+ * @Results contract_parser_from_json_operational == true
  */
-void deep_python_parser_card(const std::map<std::string, std::string>& facts) {
-    std::ifstream src("src/p/haba_parser.py");
-    std::string content((std::istreambuf_iterator<char>(src)), std::istreambuf_iterator<char>());
-
-    bool has_to_json = content.find("def to_json") != std::string::npos;
-    bool has_from_json = content.find("def from_json") != std::string::npos;
-
-    write_checkout("python_parser_methods", (has_to_json ? "to_json " : "") + (has_from_json ? "from_json" : ""));
-    write_checkout("python_parser_json_keys", content.find("content_layer") != std::string::npos ? "Verified" : "Missing");
-
-    bool operational = has_to_json && has_from_json;
-    std::cout << "deep_python_parser_operational = " << (operational ? "true" : "false") << std::endl;
+void deep_python_parser_card(Card& card) {
+    std::string content = readSource("src/p/haba_parser.py");
+    bool to_json = contains(content, "def to_json"), from_json = contains(content, "def from_json");
+    card.checkout("python_parser_methods", std::string(to_json ? "to_json " : "") + (from_json ? "from_json" : ""));
+    card.checkout("python_parser_json_keys", contains(content, "content_layer") ? "Verified" : "Missing");
+    card.result("contract_parser_to_json_operational", to_json);
+    card.result("contract_parser_from_json_operational", from_json);
 }
 
 int main() {
-    auto facts = FactReader::readFacts("parser_parity.facts");
-    std::cout << "[SDD Card: deep_python_parser_evaluation]" << std::endl;
-    deep_python_parser_card(facts);
-    return 0;
+    Card card("parser_parity.facts", "parser_parity");
+    card.begin("deep_python_parser_evaluation");
+    deep_python_parser_card(card);
+    return card.exitCode();
 }

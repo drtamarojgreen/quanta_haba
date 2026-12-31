@@ -10,9 +10,18 @@ mkdir -p "${BUILD_DIR}" "${DIST_DIR}"
 echo "  > Copying Python source..."
 cp -r src/p/* "${BUILD_DIR}/"
 echo "  > Copying C++ binaries..."
-if [ -f "src/c/build/haba-converter" ]; then
-    cp "src/c/build/haba-converter" "${BUILD_DIR}/"
-fi
+for bin in haba-converter habab-tool; do
+    if [ -f "src/c/build/${bin}" ]; then
+        cp "src/c/build/${bin}" "${BUILD_DIR}/"
+    fi
+done
+echo "  > Copying graphics engine (libhabagfx)..."
+# habagfx.py looks for the library next to itself, so ship it alongside the Python sources.
+for lib in src/c/build/libhabagfx.so src/c/build/libhabagfx.dylib src/c/build/habagfx.dll; do
+    if [ -f "${lib}" ]; then
+        cp "${lib}" "${BUILD_DIR}/"
+    fi
+done
 echo "  > Copying assets and docs..."
 if [ -d "configuration" ]; then
     cp -r configuration "${BUILD_DIR}/"

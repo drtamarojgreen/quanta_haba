@@ -1,31 +1,26 @@
-#include <iostream>
-#include <map>
+#include <algorithm>
 #include <string>
-#include <fstream>
-#include "../cpp/util/fact_utils.h"
+#include "fact_utils.h"
 
 using namespace Sorrel::Sdd::Util;
 
 /**
- * @Card: python_script_analyzer_parity_verification
+ * @Card: python_script_analyzer_parity
  * @Is symbol_extraction_parity_required == true
- * @Results python_script_analyzer_parity_operational == true
+ * @Results python_symbol_extraction_operational == true
  */
-void python_script_analyzer_parity_card(const std::map<std::string, std::string>& facts) {
-    std::ifstream src("src/p/components.py");
-    std::string content((std::istreambuf_iterator<char>(src)), std::istreambuf_iterator<char>());
-
-    // Check for symbol and todo pattern definitions
-    bool has_symbols = content.find("SymbolOutlinePanel") != std::string::npos && content.find("patterns") != std::string::npos;
-    bool has_todos = content.find("TodoExplorerPanel") != std::string::npos && content.find("update_todos") != std::string::npos;
-
-    bool operational = has_symbols && has_todos;
-    std::cout << "python_script_analyzer_parity_operational = " << (operational ? "true" : "false") << std::endl;
+void python_script_analyzer_card(Card& card) {
+    std::string content = readSource("src/p/components.py");
+    bool symbols = contains(content, "SymbolOutlinePanel") && contains(content, "def extract_symbols");
+    bool todos = contains(content, "TodoExplorerPanel") && contains(content, "update_todos") && contains(content, "TODO_PATTERNS");
+    card.checkout("python_script_analyzer", std::string(symbols ? "Symbols " : "") + (todos ? "TODOs" : ""));
+    card.result("python_symbol_extraction_operational", symbols);
+    card.result("python_todo_detection_operational", todos);
 }
 
 int main() {
-    auto facts = FactReader::readFacts("parity.facts");
-    std::cout << "[SDD Card: python_script_analyzer_parity_verification]" << std::endl;
-    python_script_analyzer_parity_card(facts);
-    return 0;
+    Card card("parity.facts", "parity");
+    card.begin("python_script_analyzer_parity");
+    python_script_analyzer_card(card);
+    return card.exitCode();
 }

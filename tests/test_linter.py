@@ -2,16 +2,11 @@ import sys
 import unittest
 from unittest.mock import MagicMock
 
-# Add the root directory to the Python path to allow imports from src
-sys.path.insert(0, '.')
+import os
 
-# Mock the tkinter module and its dependencies to run in a headless environment
-sys.modules['tkinter'] = MagicMock()
-sys.modules['tkinter.ttk'] = MagicMock()
-sys.modules['tkinter.filedialog'] = MagicMock()
-sys.modules['tkinter.font'] = MagicMock()
+# Add the repository root to the Python path to allow imports from src (the linter needs no Tk).
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-# Now that tkinter is mocked, we can safely import the linter function
 from src.p.linter import lint_javascript
 
 class TestLinter(unittest.TestCase):

@@ -270,7 +270,8 @@ public:
         
         self.assertEqual(len(todo_items), 2)
         self.assertEqual(len(fixme_items), 1)
-        self.assertTrue(any('7:' in item and 'This constructor' in item for item in items))
+        # The comment opens on line 8 (line 1 is the blank line after the opening quotes).
+        self.assertTrue(any('8:' in item and 'This constructor' in item for item in items))
 
     def test_update_todos_java_comments(self):
         """Test updating TODOs with Java comments"""
@@ -480,7 +481,7 @@ public class BankAccount {
         todo_items = [todo_panel.listbox.get(i) for i in range(todo_panel.listbox.size())]
         self.assertEqual(len(todo_items), 2)
         self.assertTrue(any('3:' in item and 'Add account number validation' in item for item in todo_items))
-        self.assertTrue(any('9:' in item and 'This could be more efficient' in item for item in todo_items))
+        self.assertTrue(any('10:' in item and 'This could be more efficient' in item for item in todo_items))  # /* on line 10
 
     def test_given_unsupported_language_when_updated_then_no_items_extracted(self):
         """

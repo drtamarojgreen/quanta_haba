@@ -2,11 +2,23 @@ import tkinter as tk
 from tkinter import ttk
 import re
 
+# Java keywords that start statements, never declarations (return foo(x); if (...) {; new X(...);).
+_JAVA_STATEMENT = r"(?:return|new|throw|else|if|for|while|switch|catch|case|do|try|assert|yield)"
+
 SYMBOL_PATTERNS = {
     'python': re.compile(r"^\s*(?:def|class)\s+([a-zA-Z0-9_]+)", re.MULTILINE),
     'cpp': re.compile(r"^(?:class|struct)\s+([a-zA-Z0-9_]+)|(?:[a-zA-Z0-9_:]+)\s+([a-zA-Z0-9_]+)\s*\([^)]*\)\s*(?:const)?\s*{", re.MULTILINE),
     'javascript': re.compile(r"^(?:function\s+([a-zA-Z0-9_]+)\s*\(|class\s+([A-Z][a-zA-Z0-9_]*)|(?:const|let|var)\s+([a-zA-Z0-9_]+)\s*=\s*\(.*\)\s*=>)", re.MULTILINE),
-    'java': re.compile(r"^\s*(?:public|private|protected)?\s*(?:static\s+)?(?:final\s+)?(?:class|interface)\s+([a-zA-Z0-9_]+)|(?:[a-zA-Z0-9_<>\[\]]+)\s+([a-zA-Z0-9_]+)\s*\([^)]*\)\s*{", re.MULTILINE)
+    'java': re.compile(
+        # classes, interfaces, enums and records
+        r"^[ \t]*(?:(?:public|private|protected|static|final|abstract|sealed)\s+)*(?:class|interface|enum|record)\s+(\w+)"
+        # methods with a return type: bodies ({) and declarations in interfaces / abstract classes (;)
+        r"|^[ \t]*(?:(?:public|private|protected|static|final|abstract|synchronized|native|default)\s+)*"
+        r"(?:<[^>]*>\s+)?(?!" + _JAVA_STATEMENT + r"\b)[\w.$]+(?:<[^;{}()]*>)?(?:\[\])*\s+(?!" + _JAVA_STATEMENT + r"\b)(\w+)"
+        r"\s*\([^)]*\)\s*(?:throws\s+[\w.,\s]+)?[{;]"
+        # constructors (no return type, always with a body)
+        r"|^[ \t]*(?:(?:public|private|protected)\s+)*(?!" + _JAVA_STATEMENT + r"\b)([A-Z]\w*)\s*\([^)]*\)\s*(?:throws\s+[\w.,\s]+)?\{",
+        re.MULTILINE)
 }
 
 def extract_symbols(text_content, language):

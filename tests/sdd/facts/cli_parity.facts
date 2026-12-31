@@ -4,3 +4,5 @@ Is cli_flag_ci_present = true
 Is cli_flag_export_html_present = true
 Is cli_flag_to_json_present = true
 Is cli_flag_integration_parity_required = true
+# Known gap: only the Python CLI offers --to-json (the C++ CLI exports HTML only).
+Is cpp_cli_flag_to_json_present = false

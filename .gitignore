@@ -2,6 +2,9 @@
 build/
 dist/
 src/c/build/
+src/c/build-win/
+src/c/build-install/
+src/c/build-native/
 bin/
 *.tar.gz
 
@@ -21,3 +24,11 @@ __pycache__/
 # Model checkpoints
 models/checkpoints/
 *.npz
+
+# Graphics engine (atomic-save temp files)
+*.habab.tmp
+
+# Test build outputs
+tests/bdd/bin/
+tests/sdd/bin/
+tests/sdd/checkouts/

@@ -3,10 +3,16 @@ import sys
 import os
 import time
 
-from .script_runner import ScriptRunner
-from .haba_parser import HabaParser
-from .html_exporter import HtmlExporter
-from .workspace_manager import WorkspaceManager
+try:
+    from .script_runner import ScriptRunner
+    from .haba_parser import HabaParser
+    from .html_exporter import HtmlExporter
+    from .workspace_manager import WorkspaceManager
+except ImportError:  # run as a top-level module (tests, python cli_runner.py)
+    from script_runner import ScriptRunner
+    from haba_parser import HabaParser
+    from html_exporter import HtmlExporter
+    from workspace_manager import WorkspaceManager
 
 def main():
     """

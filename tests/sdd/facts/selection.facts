@@ -1,0 +1,11 @@
+Situation: Editor Selection And Item Menus
+# Shared 3D/2D interaction controllers (src/c/app) used by the Win32 and native editors
+Is multi_selection_3d_operational = true
+Is box_selection_3d_operational = true
+Is group_move_3d_operational = true
+Is right_click_requests_item_menu = true
+Is right_drag_navigates_without_menu = true
+Is grid_location_readout_operational = true
+Is multi_selection_2d_operational = true
+Is box_selection_2d_operational = true
+Is group_delete_2d_operational = true

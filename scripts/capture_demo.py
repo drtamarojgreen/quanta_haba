@@ -34,13 +34,15 @@ def run_app_and_capture():
         root.update_idletasks()
         root.update()
 
-        # Grab screen
-        im = ImageGrab.grab()
+        # Grab only the editor window (a full-screen grab includes whatever is around it).
+        x, y = root.winfo_rootx(), root.winfo_rooty()
+        im = ImageGrab.grab(bbox=(x, y, x + root.winfo_width(), y + root.winfo_height()))
 
-        # Save to docs/images/demo_screenshot.png
+        # The README shows the C++ editor (scripts/capture_screenshots.sh writes demo_screenshot.png);
+        # this script captures the Python editor separately.
         out_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'docs', 'images'))
         os.makedirs(out_dir, exist_ok=True)
-        screenshot_path = os.path.join(out_dir, 'demo_screenshot.png')
+        screenshot_path = os.path.join(out_dir, 'demo_screenshot_python.png')
 
         im.save(screenshot_path)
         print(f"Screenshot successfully saved to: {screenshot_path}")

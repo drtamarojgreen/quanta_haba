@@ -1,0 +1,376 @@
+{
+ "date": "2026-12-31",
+ "system": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.60GHz",
+  "cpus": 16,
+  "os": "Linux-6.18.44-fc-v5701-x86_64-with-glibc2.39",
+  "python": "3.12.3",
+  "tk": "8.6",
+  "display": ":1"
+ },
+ "cpp": {
+  "editor": "cpp",
+  "engine": "habagfx 1.0.0 (habab 1.0)",
+  "threads": 16,
+  "viewport": [
+   960,
+   600
+  ],
+  "mesh": {
+   "mesh_20k.habab": {
+    "triangles": 20480,
+    "orbit": {
+     "median_ms": 18.677,
+     "mean_ms": 19.02,
+     "p95_ms": 22.117,
+     "n": 60
+    },
+    "sculpt": {
+     "median_ms": 12.592,
+     "mean_ms": 12.322,
+     "p95_ms": 23.111,
+     "n": 40,
+     "dabs": 25
+    },
+    "redraw": {
+     "median_ms": 18.51,
+     "mean_ms": 18.442,
+     "p95_ms": 20.052,
+     "n": 30
+    }
+   },
+   "mesh_328k.habab": {
+    "triangles": 327680,
+    "orbit": {
+     "median_ms": 53.465,
+     "mean_ms": 54.484,
+     "p95_ms": 64.426,
+     "n": 60
+    },
+    "sculpt": {
+     "median_ms": 32.326,
+     "mean_ms": 34.544,
+     "p95_ms": 69.011,
+     "n": 40,
+     "dabs": 25
+    },
+    "redraw": {
+     "median_ms": 53.974,
+     "mean_ms": 54.577,
+     "p95_ms": 59.418,
+     "n": 30
+    }
+   },
+   "mesh_5k.habab": {
+    "triangles": 5120,
+    "orbit": {
+     "median_ms": 11.391,
+     "mean_ms": 11.733,
+     "p95_ms": 14.165,
+     "n": 60
+    },
+    "sculpt": {
+     "median_ms": 8.642,
+     "mean_ms": 8.866,
+     "p95_ms": 15.804,
+     "n": 40,
+     "dabs": 25
+    },
+    "redraw": {
+     "median_ms": 11.589,
+     "mean_ms": 11.725,
+     "p95_ms": 13.042,
+     "n": 30
+    }
+   },
+   "mesh_82k.habab": {
+    "triangles": 81920,
+    "orbit": {
+     "median_ms": 19.426,
+     "mean_ms": 20.096,
+     "p95_ms": 25.984,
+     "n": 60
+    },
+    "sculpt": {
+     "median_ms": 12.86,
+     "mean_ms": 13.049,
+     "p95_ms": 24.243,
+     "n": 40,
+     "dabs": 25
+    },
+    "redraw": {
+     "median_ms": 19.15,
+     "mean_ms": 19.389,
+     "p95_ms": 21.83,
+     "n": 30
+    }
+   }
+  },
+  "canvas": {
+   "shapes": 800,
+   "pan": {
+    "median_ms": 25.375,
+    "mean_ms": 25.819,
+    "p95_ms": 31.167,
+    "n": 60
+   },
+   "zoom": {
+    "median_ms": 29.251,
+    "mean_ms": 30.199,
+    "p95_ms": 41.985,
+    "n": 30
+   }
+  },
+  "presentation": {
+   "pres_7.haba": {
+    "content_lines": 7,
+    "preview_rebuild": {
+     "median_ms": 2.699,
+     "mean_ms": 2.727,
+     "p95_ms": 3.759,
+     "n": 10
+    },
+    "keystroke": {
+     "median_ms": 1.939,
+     "mean_ms": 2.188,
+     "p95_ms": 4.401,
+     "n": 20
+    },
+    "keystroke_with_preview": {
+     "median_ms": 2.091,
+     "mean_ms": 2.172,
+     "p95_ms": 2.943,
+     "n": 20
+    }
+   },
+   "pres_126.haba": {
+    "content_lines": 126,
+    "preview_rebuild": {
+     "median_ms": 2.73,
+     "mean_ms": 2.747,
+     "p95_ms": 2.936,
+     "n": 10
+    },
+    "keystroke": {
+     "median_ms": 2.084,
+     "mean_ms": 2.175,
+     "p95_ms": 3.436,
+     "n": 20
+    },
+    "keystroke_with_preview": {
+     "median_ms": 2.758,
+     "mean_ms": 2.857,
+     "p95_ms": 3.732,
+     "n": 20
+    }
+   },
+   "pres_2002.haba": {
+    "content_lines": 2002,
+    "preview_rebuild": {
+     "median_ms": 7.438,
+     "mean_ms": 7.433,
+     "p95_ms": 8.02,
+     "n": 10
+    },
+    "keystroke": {
+     "median_ms": 2.155,
+     "mean_ms": 2.256,
+     "p95_ms": 3.231,
+     "n": 20
+    },
+    "keystroke_with_preview": {
+     "median_ms": 7.072,
+     "mean_ms": 7.244,
+     "p95_ms": 8.545,
+     "n": 20
+    }
+   }
+  }
+ },
+ "python": {
+  "editor": "python",
+  "engine": "habagfx 1.0.0 (habab 1.0)",
+  "threads": 16,
+  "viewport": [
+   960,
+   600
+  ],
+  "python": "3.12.3",
+  "tk": "8.6.14",
+  "mesh": {
+   "mesh_20k.habab": {
+    "triangles": 20480,
+    "orbit": {
+     "median_ms": 45.903,
+     "mean_ms": 47.579,
+     "p95_ms": 59.81,
+     "n": 60
+    },
+    "sculpt": {
+     "median_ms": 26.896,
+     "mean_ms": 28.858,
+     "p95_ms": 65.942,
+     "n": 40,
+     "dabs": 25
+    },
+    "redraw": {
+     "median_ms": 45.486,
+     "mean_ms": 48.605,
+     "p95_ms": 62.073,
+     "n": 30
+    }
+   },
+   "mesh_328k.habab": {
+    "triangles": 327680,
+    "orbit": {
+     "median_ms": 85.433,
+     "mean_ms": 86.704,
+     "p95_ms": 96.136,
+     "n": 60
+    },
+    "sculpt": {
+     "median_ms": 48.059,
+     "mean_ms": 48.744,
+     "p95_ms": 99.386,
+     "n": 40,
+     "dabs": 25
+    },
+    "redraw": {
+     "median_ms": 83.418,
+     "mean_ms": 85.487,
+     "p95_ms": 95.086,
+     "n": 30
+    }
+   },
+   "mesh_5k.habab": {
+    "triangles": 5120,
+    "orbit": {
+     "median_ms": 44.204,
+     "mean_ms": 45.309,
+     "p95_ms": 56.441,
+     "n": 60
+    },
+    "sculpt": {
+     "median_ms": 24.265,
+     "mean_ms": 25.825,
+     "p95_ms": 64.557,
+     "n": 40,
+     "dabs": 25
+    },
+    "redraw": {
+     "median_ms": 42.597,
+     "mean_ms": 42.842,
+     "p95_ms": 45.527,
+     "n": 30
+    }
+   },
+   "mesh_82k.habab": {
+    "triangles": 81920,
+    "orbit": {
+     "median_ms": 50.82,
+     "mean_ms": 51.004,
+     "p95_ms": 54.265,
+     "n": 60
+    },
+    "sculpt": {
+     "median_ms": 29.164,
+     "mean_ms": 31.734,
+     "p95_ms": 76.795,
+     "n": 40,
+     "dabs": 25
+    },
+    "redraw": {
+     "median_ms": 51.465,
+     "mean_ms": 51.839,
+     "p95_ms": 57.172,
+     "n": 30
+    }
+   }
+  },
+  "canvas": {
+   "shapes": 800,
+   "pan": {
+    "median_ms": 36.959,
+    "mean_ms": 37.852,
+    "p95_ms": 43.338,
+    "n": 60
+   },
+   "zoom": {
+    "median_ms": 43.264,
+    "mean_ms": 40.703,
+    "p95_ms": 53.517,
+    "n": 30
+   }
+  },
+  "presentation": {
+   "pres_7.haba": {
+    "content_lines": 7,
+    "preview_rebuild": {
+     "median_ms": 140.894,
+     "mean_ms": 147.154,
+     "p95_ms": 201.72,
+     "n": 10
+    },
+    "keystroke": {
+     "median_ms": 276.765,
+     "mean_ms": 277.381,
+     "p95_ms": 286.076,
+     "n": 20
+    }
+   },
+   "pres_126.haba": {
+    "content_lines": 126,
+    "preview_rebuild": {
+     "median_ms": 2449.163,
+     "mean_ms": 2468.889,
+     "p95_ms": 2511.576,
+     "n": 3
+    },
+    "keystroke": {
+     "median_ms": 4966.467,
+     "mean_ms": 4947.397,
+     "p95_ms": 5026.172,
+     "n": 3
+    }
+   },
+   "pres_2002.haba": {
+    "content_lines": 2002,
+    "skipped": "> 200 lines"
+   }
+  }
+ },
+ "startup": {
+  "demo presentation (.haba)": {
+   "cpp": {
+    "window_ms": 110.8,
+    "rss_mib": 38.8,
+    "peak_rss_mib": 38.9,
+    "runs": 5
+   },
+   "python": {
+    "window_ms": 924.6,
+    "rss_mib": 83.8,
+    "peak_rss_mib": 83.8,
+    "runs": 5
+   }
+  },
+  "3D model, 82k triangles (.habab)": {
+   "cpp": {
+    "window_ms": 136.5,
+    "rss_mib": 57.2,
+    "peak_rss_mib": 76.5,
+    "runs": 5
+   },
+   "python": {
+    "window_ms": 649.0,
+    "rss_mib": 114.9,
+    "peak_rss_mib": 120.5,
+    "runs": 5
+   }
+  }
+ },
+ "raytrace": {
+  "cpp_ms": 399.0,
+  "python_ms": 337.3
+ }
+}

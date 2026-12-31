@@ -1,0 +1,56 @@
+{
+ "@language": "English",
+ "@note": "Help topics shown by Help ▸ Help Contents… in every editor. Lines starting with '## ' are subheadings.",
+ "topics": [
+  {
+   "id": "getting_started",
+   "title": "Getting started",
+   "body": "The Haba Editor authors structured presentations (.haba) and 2D, 3D and animation documents (.habab).\n\n## Creating and opening documents\n• File ▸ New… (Ctrl+N) asks for the kind: Presentation, 2D Graphics, 3D Model, 2D Animation or 3D Animation.\n• File ▸ Open… (Ctrl+O) opens .haba presentations and .habab graphics documents.\n• File ▸ Save (Ctrl+S) and Save As… (Ctrl+Shift+S) write the active document.\n\n## Workspaces\n• View ▸ Presentation Editor shows the .haba workspace.\n• View ▸ Graphics Editor (2D / 3D) shows the open graphics document.\n• The title bar shows the document name, its kind and * when there are unsaved changes.\n\n## Getting help\n• Help ▸ Help Contents… (F1) opens this window; type in the search field to find a topic.\n• Help ▸ Keyboard Shortcuts lists every shortcut."
+  },
+  {
+   "id": "presentation",
+   "title": "Presentation editor",
+   "body": "A .haba document has four layers: content, presentation (containers paired with styles by order), script and to-do.\n\n## Editing\n• Edit the raw document on the left; the WYSIWYG Preview updates as you type.\n• The Script Layer below mirrors the document's <script_layer>.\n• Update Preview refreshes the preview immediately.\n\n## Panels\n• Symbol Outline lists the functions, classes and variables of the script.\n• TODO Explorer lists the // TODO: comments of the script.\n• Console Output shows messages from the editor and its tools.\n• Actionable Tasks collects the TODO items as tasks.\n\n## More\n• Edit ▸ Find… (Ctrl+F) searches the raw text (C++ editor).\n• Edit ▸ Record Macro / Play Macro repeat typed text (C++ editor).\n• Tools ▸ Run Script runs the script layer in a browser and collects its console output (Python editor).\n• Export ▸ Export to HTML writes a web page of the document."
+  },
+  {
+   "id": "modeling",
+   "title": "3D modeling and sculpting",
+   "body": "## Objects\n• Add ▾ inserts a cube, plane, UV sphere, ico sphere, cylinder, cone or torus, or imports an OBJ file.\n• Duplicate, Delete, Subdivide, Smooth and Frame act on the selection.\n• The Transform fields set location, rotation and scale; press Enter to apply.\n• Material sets the base colour, roughness, metallic and emission.\n\n## Viewing\n• Drag with the middle or right mouse button to orbit, Shift+drag to pan, use the wheel to zoom.\n• F frames the selection. Shading switches between Solid, Lit and Normals; Wire and Grid toggle overlays.\n\n## Sculpting\n• Tab switches between Object and Sculpt mode.\n• Pick a brush (Draw, Inflate, Smooth, Flatten, Pinch, Grab, Crease) and drag on the mesh.\n• [ and ] change the brush radius; hold Ctrl to invert the brush. X Symmetry mirrors strokes.\n• Subdivide a mesh first for finer detail. Every stroke is one undo step."
+  },
+  {
+   "id": "drawing",
+   "title": "2D drawing",
+   "body": "## Tools\n• Select: click a shape to select it and drag to move it. Arrow keys nudge (Shift: 10 units).\n• Rectangle, Ellipse, Line and Pen: drag on the page to draw.\n• Polygon: click to add points; double-click or press Enter to close, Esc to cancel.\n\n## Style\n• Fill and Stroke pick colours; \"none\" switches them off. The width field sets the stroke width and Opacity the transparency.\n• Changing the style also restyles the selected shapes.\n\n## Layers and canvas\n• Layers (top first): + adds, − deletes, Show/Hide and Lock act on the active layer. Locked or hidden layers cannot be drawn on.\n• The Shape panel edits offset, rotation and scale, and raises, lowers, duplicates or deletes shapes.\n• Canvas sets the page size and the background colour. The wheel zooms, Fit and 100% reset the view."
+  },
+  {
+   "id": "selection",
+   "title": "Selecting objects and item menus",
+   "body": "## Selecting several objects\n• Shift+click or Ctrl+click adds or removes an object (in 2D: with the Select tool).\n• Drag on empty space to draw a selection box (3D: objects whose origin is inside; 2D: shapes the box touches). Hold Shift or Ctrl (2D: Ctrl) to add to the selection.\n• Ctrl+A selects everything. Click empty space to clear the selection.\n• The 3D outliner accepts Ctrl+click and Shift+click too.\n• Delete, duplicate, move, nudge, hide, colour, subdivide, smooth and keyframes apply to every selected object. The transform fields show the active object and change all selected objects by the same amount.\n\n## Right-click item menus\n• Right-click an object or shape for its menu; it is selected first if it was not.\n• Right-click empty space for the scene menu (add objects, select all, frame all).\n• In Sculpt mode the right-click menu chooses the brush.\n• The outliner and the layer list have their own menus. A right-drag still orbits (3D) or pans (2D).\n\n## Location readout\n• The top-right corner of the viewport shows the position under the cursor: X and Z on the ground grid in 3D, canvas pixels in 2D."
+  },
+  {
+   "id": "animation",
+   "title": "Animation",
+   "body": "2D and 3D Animation documents have a timeline below the viewport.\n\n## Timeline\n• Drag on the strip or use the buttons to change frames; ▶ plays, Loop repeats the range.\n• Start, End and FPS set the frame range and the playback speed.\n\n## Keyframes\n• ◆ Key records the selection's pose at the current frame; ✕ Key removes the keys there.\n• The interpolation list chooses how the next keys blend: Step, Linear, Ease or Smooth.\n• Editing an animated value updates its key at the current frame automatically.\n• 3D: ◆ Camera keys the render camera used by Render Animation.\n• 2D: Onion skin shows the neighbouring frames while you are not playing."
+  },
+  {
+   "id": "rendering",
+   "title": "Rendering and export",
+   "body": "## Images\n• Render… (File ▸ Render Image…) renders the current frame. 3D uses the multithreaded ray tracer with samples, reflection bounces, ambient occlusion and an optional ground plane with shadows.\n• The image viewer saves the result as PNG.\n\n## Animations\n• File ▸ Render Animation… writes one PNG per frame into a folder; 3D frames can be ray traced.\n• Rendering runs in the background: the dialog shows the progress and can cancel.\n\n## Exchange\n• File ▸ Import OBJ… / Export OBJ… exchange meshes with other 3D tools.\n• Export ▸ Export to HTML turns a presentation into a web page (content is written as HTML).\n• The habab-tool command-line program creates, inspects, renders and converts .habab files."
+  },
+  {
+   "id": "shortcuts",
+   "title": "Keyboard shortcuts",
+   "body": "On macOS use ⌘ instead of Ctrl.\n\n## Files\n• Ctrl+N  New document\n• Ctrl+O  Open\n• Ctrl+S  Save        Ctrl+Shift+S  Save As\n• Ctrl+,  Settings\n• F1  Help\n\n## Editing\n• Ctrl+Z  Undo        Ctrl+Y / Ctrl+Shift+Z  Redo\n• Ctrl+F  Find in the presentation (C++ editor)\n• Ctrl+A  Select all (text, or objects in a viewport)\n\n## Viewports\n• Ctrl+D  Duplicate        Delete  Delete the selection\n• F  Frame the selection (3D)        Tab  Object / Sculpt mode (3D)\n• [ and ]  Brush size (3D)        Arrow keys  Nudge (2D, Shift: 10 units)\n• Enter / Esc  Finish / cancel a polygon (2D)\n\n## Menus\n• F10 opens the menu bar; Alt+letter opens a menu.\n• Tab / Shift+Tab or ← / → move between menus, ↑ / ↓ choose, Enter runs, Esc closes."
+  },
+  {
+   "id": "tools",
+   "title": "LLM assistant, profiles and Git",
+   "body": "## LLM assistant\n• External Models lists the OAuth profiles from oauth_profiles.json in the QuantaHaba configuration folder; pick the active one there.\n• LLM Assistant ▸ Run Model Demo sends every \"TODO:\" line of the presentation to the model and marks it \"DONE:\" with the answer.\n\n## Tools menu\n• Document Info summarises the active document.\n• Git Status, Git Stage Current File, Git Commit… and Git Log work on the repository that contains the open file."
+  },
+  {
+   "id": "settings",
+   "title": "Themes and languages",
+   "body": "## Settings\n• File ▸ Settings… (Ctrl+,) chooses the colour theme (Greenhouse, Classic, Dark, High Contrast) and the interface language (English, Español, Français, Deutsch, 日本語).\n• Changes apply immediately; open documents, including unsaved changes, are kept.\n• The preferences are stored in ~/.quanta_haba/settings.json and shared by the C++ and Python editors."
+  }
+ ]
+}

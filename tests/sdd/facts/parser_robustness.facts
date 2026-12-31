@@ -1,0 +1,7 @@
+Situation: Parser Robustness
+Is large_document_supported = true
+Is unclosed_layer_ignored = true
+Is build_parse_round_trip_operational = true
+# Both exporters (src/c/export/html_generator.cpp, src/p/html_exporter.py) pass the content layer
+# through as HTML by design; exported pages must not be built from untrusted .haba content.
+Is html_export_escapes_content = false

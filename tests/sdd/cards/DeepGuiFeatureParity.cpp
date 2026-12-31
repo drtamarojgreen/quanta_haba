@@ -1,40 +1,36 @@
-#include <iostream>
-#include <map>
+#include <algorithm>
 #include <string>
-#include <fstream>
-#include "../cpp/util/fact_utils.h"
+#include "fact_utils.h"
 
 using namespace Sorrel::Sdd::Util;
-
-void write_checkout(const std::string& key, const std::string& value) {
-    std::ofstream out("tests/sorrel/sdd/checkouts/gui_parity.checkout", std::ios::app);
-    out << key << " = " << value << std::endl;
-}
 
 /**
  * @Card: deep_gui_feature_verification
  * @Is gui_interface_structure_parity_required == true
- * @Results deep_gui_features_operational == true
+ * @Results gui_tab_*_present == true   in both C++ front ends (Win32 and native toolkit)
  */
-void deep_gui_feature_card(const std::map<std::string, std::string>& facts) {
-    std::ifstream src("src/c/source/gui_editor.cpp");
-    std::string content((std::istreambuf_iterator<char>(src)), std::istreambuf_iterator<char>());
-
-    bool has_preview = content.find("WYSIWYG Preview") != std::string::npos;
-    bool has_symbol = content.find("Symbol Outline") != std::string::npos;
-    bool has_todo = content.find("TODO Explorer") != std::string::npos;
-    bool has_task = content.find("Actionable Tasks") != std::string::npos;
-
-    write_checkout("cpp_gui_tabs", (has_preview ? "Preview " : "") + (has_symbol ? "Symbols " : "") + (has_todo ? "TODOs " : "") + (has_task ? "Tasks" : ""));
-    write_checkout("cpp_gui_demo_btn", content.find("Run Model Demo") != std::string::npos ? "Present" : "Missing");
-
-    bool operational = has_preview && has_symbol && has_todo && has_task;
-    std::cout << "deep_gui_features_operational = " << (operational ? "true" : "false") << std::endl;
+void deep_gui_feature_card(Card& card) {
+    const char* fronts[2][2] = {{"win32", "src/c/editor/win32"}, {"native", "src/c/editor/native"}};
+    for (auto& f : fronts) {
+        std::string content = readSourceDir(f[1], {".cpp", ".h"});
+        bool preview = contains(content, "WYSIWYG Preview"), symbols = contains(content, "Symbol Outline");
+        bool todos = contains(content, "TODO Explorer"), tasks = contains(content, "Actionable Tasks");
+        card.checkout(std::string("cpp_gui_tabs_") + f[0], std::string(preview ? "Preview " : "") + (symbols ? "Symbols " : "") +
+                                                            (todos ? "TODOs " : "") + (tasks ? "Tasks" : ""));
+        std::string p = std::string(f[0]) + "_";
+        card.result("gui_tab_preview_present", preview);
+        card.result("gui_tab_symbols_present", symbols);
+        card.result("gui_tab_todos_present", todos);
+        card.result("gui_tab_tasks_present", tasks);
+        card.result("gui_button_model_demo_present", contains(content, "Run Model Demo"));
+    }
+    std::string menus = readSources({"src/c/editor/gui_editor.cpp", "src/c/editor/native/MainWindow.cpp"});
+    card.result("gui_button_macro_record_present", contains(menus, "Record Macro"));
 }
 
 int main() {
-    auto facts = FactReader::readFacts("gui_parity.facts");
-    std::cout << "[SDD Card: deep_gui_feature_verification]" << std::endl;
-    deep_gui_feature_card(facts);
-    return 0;
+    Card card("gui_parity.facts", "gui_parity");
+    card.begin("deep_gui_feature_verification");
+    deep_gui_feature_card(card);
+    return card.exitCode();
 }

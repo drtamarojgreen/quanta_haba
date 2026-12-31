@@ -1,6 +1,5 @@
 import webbrowser
 import requests
-from requests_oauthlib import OAuth2Session
 import os
 import threading
 from http.server import HTTPServer, BaseHTTPRequestHandler
@@ -8,6 +7,16 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 # Placeholder credentials - in a real application, these would be stored securely
 # and not hardcoded.
 REDIRECT_URI = "http://localhost:8080/callback"
+
+def OAuth2Session(*args, **kwargs):
+    """requests_oauthlib.OAuth2Session, imported on first use: the editor starts without the package
+    and only signing in to an external model needs it."""
+    try:
+        from requests_oauthlib import OAuth2Session as session_class
+    except ImportError as exc:
+        raise RuntimeError("OAuth sign-in needs the requests-oauthlib package (pip install requests-oauthlib)") from exc
+    return session_class(*args, **kwargs)
+
 
 class OAuth2CallbackHandler(BaseHTTPRequestHandler):
     def do_GET(self):

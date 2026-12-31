@@ -70,6 +70,30 @@ bool HabaParserTest_MalformedInput() {
     return true;
 }
 
+// Large documents used to overflow the stack (recursive std::regex matching of each layer).
+bool HabaParserTest_LargeDocument() {
+    HabaParser parser;
+    const int n = 20000;
+    std::string content, containers, styles;
+    for (int i = 0; i < n; ++i) {
+        content += "Line " + std::to_string(i) + " of a long presentation\n";
+        containers += "        p\n";
+        styles += "        color: '#112233'; font-size: '14px'\n";
+    }
+    std::string raw = "<content_layer>\n" + content + "</content_layer>\n<presentation_layer>\n    <containers>\n" +
+                      containers + "    </containers>\n    <styles>\n" + styles +
+                      "    </styles>\n</presentation_layer>\n<script_layer>\nlet x = 1;\n</script_layer>\n";
+    ASSERT_TRUE(raw.size() > 500000);
+    HabaData data = parser.parse(raw);
+    ASSERT_EQ(size_t(n), data.presentation_items.size());
+    ASSERT_EQ(std::string("Line 0 of a long presentation"), data.content.substr(0, 29));
+    ASSERT_EQ(std::string("let x = 1;"), data.script);
+    // The first closing tag after the opening one ends a layer (non-greedy, as before).
+    HabaData two = parser.parse("<content_layer>a</content_layer> x <content_layer>b</content_layer>");
+    ASSERT_EQ(std::string("a"), two.content);
+    return true;
+}
+
 // Register tests
 struct TestRegistrar {
     TestRegistrar() {
@@ -78,6 +102,7 @@ struct TestRegistrar {
         add_test_case("HabaParserTest_MissingContentLayer", HabaParserTest_MissingContentLayer);
         add_test_case("HabaParserTest_EmptyInput", HabaParserTest_EmptyInput);
         add_test_case("HabaParserTest_MalformedInput", HabaParserTest_MalformedInput);
+        add_test_case("HabaParserTest_LargeDocument", HabaParserTest_LargeDocument);
     }
 };
 
