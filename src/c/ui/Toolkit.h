@@ -170,12 +170,18 @@ public:
     void removeTimer(int id);
     void post(std::function<void()> fn);  // run on the next loop iteration (UI thread only)
     bool step(int maxWaitMs = -1);       // one iteration; false when quitting
+    // For a host with its own event loop: everything step() does except waiting for events. Returns the
+    // milliseconds until it should be called again, -1: not before something happens.
+    int process();
     int run();
     void quit() { quit_ = true; }
     void resume() { quit_ = false; }  // tests: reuse the loop after quit()
     bool quitting() const { return quit_; }
     double now() const;
 private:
+    void paintWindows();
+    void runDue();
+    int nextDue() const;  // milliseconds, -1: nothing
     struct Timer { int id; double due; int ms; bool repeat; std::function<void()> fn; };
     std::vector<Timer> timers_;
     std::vector<std::function<void()>> posted_;

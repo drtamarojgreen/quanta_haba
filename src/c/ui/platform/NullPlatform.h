@@ -37,6 +37,7 @@ class NullText : public TextRasterizer {
 public:
     FontMetrics metrics(const FontSpec& f) override;
     Glyph glyph(const FontSpec& f, uint32_t cp) override;
+    std::vector<std::string> families() override { return {"Test Sans", "Test Serif"}; }
 };
 
 class NullPlatform : public Platform {

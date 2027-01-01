@@ -1,4 +1,9 @@
-# Editor benchmarks: C++ vs Python
+# Editor benchmarks
+
+Two benchmarks: the C++ against the Python editor (below), and [the context editor against other text
+editors](#large-documents-context-editor-vs-other-editors).
+
+## C++ vs Python
 
 Measures the native C++ editor (`src/c/editor/native`, X11) against the Python/Tk editor
 (`src/p`) on the same machine, engine build, documents and viewport size. Results and analysis:
@@ -32,3 +37,23 @@ Method notes:
   - The Python editor rebuilds the preview synchronously on every keystroke.
   - The C++ editor debounces the rebuild by 250 ms. The table therefore uses the C++ "keystroke + immediate preview rebuild" figure, and `latest.json` also holds the plain keystroke time.
 - Medians are reported; `latest.json` also has means, 95th percentiles and sample counts.
+
+## Large documents: context editor vs other editors
+
+Opens 1, 10 and 50 MB text files in the context editor, LibreOffice Writer, GNOME Text Editor and GNU Emacs, and measures
+start-up, typing, jumping, finding, replacing, saving and memory. Results and method:
+[`docs/large_document_comparison.md`](../docs/large_document_comparison.md).
+
+```bash
+python3 -m venv /tmp/haba-venv && /tmp/haba-venv/bin/pip install python-xlib
+/tmp/haba-venv/bin/python bench/compare_text_editors.py --build src/c/build --tissdb ~/.quanta_haba/tissdb/bin/tissdb
+```
+
+Needs `Xvfb` (every editor runs on its own virtual display, so yours stays usable), Hunspell with `en_US`, and `python3-uno` for
+LibreOffice. `--editors haba,writer` limits it to some editors, `--sizes 1` to small files; the full run takes an hour or more.
+
+| File | Role |
+|------|------|
+| `make_text_docs.py` | Writes the text documents. |
+| `compare_text_editors.py` | Runs the editors and writes `results/text_editors.json` and `results/text_editors.md`. |
+| `compare_edits.py` | Edits in the middle of a thousand pages, in the context editor, Writer and GNOME Text Editor: typing, pasting, replacing, undoing. Also needs `xclip`; about 15 minutes. Writes `results/edits.json` and `results/edits.md`. |

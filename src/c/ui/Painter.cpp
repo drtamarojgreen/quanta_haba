@@ -61,6 +61,22 @@ std::map<FontSpec, FontMetrics>& metricCache() {
 }
 }  // namespace
 
+namespace {
+std::vector<std::string>& familyNames() {
+    static std::vector<std::string> names{""};
+    return names;
+}
+}  // namespace
+
+uint16_t fontFamily(const std::string& name) {
+    auto& names = familyNames();
+    auto it = std::find(names.begin(), names.end(), name);
+    if (it == names.end() && names.size() < 0xFFFF) it = names.insert(names.end(), name);
+    return it == names.end() ? 0 : static_cast<uint16_t>(it - names.begin());
+}
+
+const std::string& fontFamilyName(uint16_t family) { return familyNames()[family < familyNames().size() ? family : 0]; }
+
 const Glyph& cachedGlyph(const FontSpec& f, uint32_t cp) {
     auto key = std::make_pair(f, cp);
     auto& c = glyphCache();

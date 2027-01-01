@@ -13,6 +13,9 @@
 #   --prefix DIR      install root (default: ~/.local, or /usr/local with --system)
 #   --system          system-wide install (default prefix /usr/local; needs write access, e.g. sudo)
 #   --with-python     also install the Python editor (haba-editor-py) with its own virtual environment
+#   --with-tissdb     also build TissDB now, where the context editor keeps large text documents (otherwise the
+#                     editor asks where to install it from); from a quanta_tissu checkout next to this one,
+#                     or downloaded from GitHub; installed for the current user in ~/.quanta_haba/tissdb
 #   --python PATH     Python 3.8+ interpreter with Tk for --with-python (default: python3)
 #   --no-venv         with --with-python: install packages for --python instead of a private venv
 #   --no-build        do not build; use an existing build directory (see --build-dir)
@@ -37,6 +40,7 @@ SYSTEM=0
 BUILD=1
 BUILD_DIR=""
 WITH_PYTHON=0
+WITH_TISSDB=0
 PYTHON="python3"
 USE_VENV=1
 DESKTOP=1
@@ -85,6 +89,7 @@ while [ $# -gt 0 ]; do
         --prefix=*) PREFIX="${1#*=}" ;;
         --system) SYSTEM=1 ;;
         --with-python) WITH_PYTHON=1 ;;
+        --with-tissdb) WITH_TISSDB=1 ;;
         --python) [ $# -ge 2 ] || die "--python needs a path"; PYTHON="$2"; shift ;;
         --python=*) PYTHON="${1#*=}" ;;
         --no-venv) USE_VENV=0 ;;
@@ -453,13 +458,18 @@ fi
 
 # ------------------------------------------------------------------ desktop integration
 if [ "$DESKTOP" -eq 1 ] && [ "$PLATFORM" = linux ]; then
-    say "Registering with the desktop (menu entry, .haba/.habab file types)"
+    say "Registering with the desktop (menu entry, .haba/.habad/.habab file types)"
     write_file "$MIME_FILE" 0644 <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-haba">
     <comment>Haba presentation</comment>
     <glob pattern="*.haba"/>
+  </mime-type>
+  <mime-type type="application/x-habad">
+    <comment>Haba binary document</comment>
+    <magic priority="60"><match type="string" offset="0" value="\x89HABAD"/></magic>
+    <glob pattern="*.habad"/>
   </mime-type>
   <mime-type type="application/x-habab">
     <comment>Haba graphics document</comment>
@@ -479,7 +489,7 @@ Icon=$SHARE_DIR/logo.jpg
 Terminal=false
 StartupWMClass=HabaEditor
 Categories=Graphics;3DGraphics;Development;
-MimeType=application/x-haba;application/x-habab;
+MimeType=application/x-haba;application/x-habad;application/x-habab;
 EOF
     if [ "$WITH_PYTHON" -eq 1 ]; then
         write_file "$DESKTOP_FILE_PY" 0644 <<EOF
@@ -517,7 +527,7 @@ EOF
     <dict>
       <key>CFBundleTypeName</key><string>Haba Document</string>
       <key>CFBundleTypeRole</key><string>Editor</string>
-      <key>CFBundleTypeExtensions</key><array><string>haba</string><string>habab</string></array>
+      <key>CFBundleTypeExtensions</key><array><string>haba</string><string>habad</string><string>habab</string></array>
     </dict>
   </array>
 </dict>
@@ -546,11 +556,25 @@ if [ "$DRY_RUN" -eq 0 ]; then
     fi
 fi
 
+if [ "$WITH_TISSDB" -eq 1 ]; then
+    say "Installing TissDB for the context editor"
+    # From the build folder: it lies inside this checkout, next to which quanta_tissu is looked for.
+    run "$BUILD_DIR/gui_editor" --install-tissdb
+fi
+if command -v hunspell >/dev/null 2>&1 || ls /usr/share/hunspell/*.dic >/dev/null 2>&1; then :; else
+    info "For spell checking in the context editor, install hunspell and a dictionary (e.g. hunspell-en-us)."
+fi
+
 say "Done."
-info "Start the editor with:  haba-editor [file.haba|file.habab]"
+info "Start the editor with:  haba-editor [file.haba|file.habad|file.habab]"
 [ "$WITH_PYTHON" -eq 0 ] || info "Python editor:          haba-editor-py [file]"
-case ":$PATH:" in
-    *":$BIN_DIR:"*) ;;
-    *) warn "$BIN_DIR is not on your PATH; add it, e.g.:  echo 'export PATH=\"$BIN_DIR:\$PATH\"' >> ~/.profile" ;;
-esac
+on_path() {  # also when PATH has the folder under another name, e.g. through a symbolic link
+    local dir dirs
+    IFS=: read -r -a dirs <<<"$PATH"
+    for dir in "${dirs[@]}"; do
+        if [ "$dir" = "$BIN_DIR" ] || [ "$dir" -ef "$BIN_DIR" ]; then return 0; fi
+    done
+    return 1
+}
+on_path || warn "$BIN_DIR is not on your PATH; add it, e.g.:  echo 'export PATH=\"$BIN_DIR:\$PATH\"' >> ~/.profile"
 info "Uninstall with:  $REPO_ROOT/scripts/install.sh --uninstall --prefix \"$PREFIX\""

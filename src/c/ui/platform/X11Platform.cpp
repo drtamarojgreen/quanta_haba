@@ -83,6 +83,7 @@ public:
         FT_GlyphSlot slot = face->glyph;
         // Synthesize bold when the chosen face has no bold weight.
         if (f.bold && !(face->style_flags & FT_STYLE_FLAG_BOLD)) FT_GlyphSlot_Embolden(slot);
+        if (f.italic && !(face->style_flags & FT_STYLE_FLAG_ITALIC)) FT_GlyphSlot_Oblique(slot);
         if (FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL) != 0) {
             g.advance = static_cast<int>((slot->advance.x + 32) >> 6);
             return g;
@@ -106,6 +107,24 @@ public:
         return g;
     }
 
+    std::vector<std::string> families() override {
+        std::vector<std::string> out;
+        FcPattern* all = FcPatternCreate();
+        FcPatternAddBool(all, FC_SCALABLE, FcTrue);
+        FcObjectSet* wanted = FcObjectSetBuild(FC_FAMILY, static_cast<char*>(nullptr));
+        FcFontSet* fonts = FcFontList(nullptr, all, wanted);
+        for (int i = 0; fonts && i < fonts->nfont; ++i) {
+            FcChar8* name = nullptr;
+            if (FcPatternGetString(fonts->fonts[i], FC_FAMILY, 0, &name) == FcResultMatch && name[0] != '.') out.push_back(reinterpret_cast<const char*>(name));
+        }
+        if (fonts) FcFontSetDestroy(fonts);
+        FcObjectSetDestroy(wanted);
+        FcPatternDestroy(all);
+        std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
+        return out;
+    }
+
 private:
     struct FontSet {
         FcFontSet* fonts = nullptr;      // sorted by preference (fontconfig)
@@ -122,6 +141,7 @@ private:
         FontSet& s = sets_[key];
         if (!lib_) return s;
         FcPattern* p = FcPatternCreate();
+        if (f.family) FcPatternAddString(p, FC_FAMILY, reinterpret_cast<const FcChar8*>(fontFamilyName(f.family).c_str()));
         // Prefer widely available families (DejaVu/Noto) so glyph coverage is predictable.
         if (f.mono) {
             for (const char* fam : {"DejaVu Sans Mono", "Noto Sans Mono", "Liberation Mono", "monospace"})
@@ -132,7 +152,7 @@ private:
                 FcPatternAddString(p, FC_FAMILY, reinterpret_cast<const FcChar8*>(fam));
         }
         FcPatternAddInteger(p, FC_WEIGHT, f.bold ? FC_WEIGHT_BOLD : FC_WEIGHT_REGULAR);
-        FcPatternAddInteger(p, FC_SLANT, FC_SLANT_ROMAN);
+        FcPatternAddInteger(p, FC_SLANT, f.italic ? FC_SLANT_ITALIC : FC_SLANT_ROMAN);
         FcConfigSubstitute(nullptr, p, FcMatchPattern);
         FcDefaultSubstitute(p);
         FcResult r;
@@ -500,6 +520,7 @@ private:
             case XK_Page_Down: case XK_KP_Page_Down: return KeyPageDown;
             case XK_BackSpace: return KeyBackspace;
             case XK_Delete: case XK_KP_Delete: return KeyDelete;
+            case XK_Insert: case XK_KP_Insert: return KeyInsert;
             case XK_Return: case XK_KP_Enter: return KeyReturn;
             case XK_Escape: return KeyEscape;
             case XK_Tab: case XK_ISO_Left_Tab: return KeyTab;

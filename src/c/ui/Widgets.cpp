@@ -7,22 +7,16 @@ namespace haba {
 namespace ui {
 
 namespace {
-const int kBar = 12;  // scrollbar width
+const int kBar = kScrollbarWidth;
+
+double shownPart(int total, int page) { return total > page && total > 0 ? static_cast<double>(page) / total : 1.0; }
 
 void drawScrollbar(Painter& p, const Rect& track, int total, int page, int pos) {
-    p.fill(track, themeColor("trough"));
-    if (total <= page || total <= 0) return;
-    int th = std::max(20, track.h * page / total);
-    int ty = track.y + (track.h - th) * pos / std::max(1, total - page);
-    p.fill(Rect(track.x + 2, ty, track.w - 4, th), themeColor("button_bg"));
-    p.frame(Rect(track.x + 2, ty, track.w - 4, th), themeColor("border"));
+    ui::drawScrollbar(p, track, static_cast<double>(pos) / std::max(1, total - page), shownPart(total, page));
 }
 
 int scrollFromBar(int y, const Rect& track, int total, int page) {
-    if (total <= page) return 0;
-    int th = std::max(20, track.h * page / total);
-    double f = static_cast<double>(y - track.y - th / 2) / std::max(1, track.h - th);
-    return std::max(0, std::min(total - page, static_cast<int>(f * (total - page))));
+    return static_cast<int>(scrollbarPosition(y, track, shownPart(total, page)) * std::max(0, total - page));
 }
 
 Color textColorFor(const std::string& role) {
@@ -32,7 +26,24 @@ Color textColorFor(const std::string& role) {
     if (role == "status") return themeColor("status_fg");
     return themeColor("fg");
 }
+int handleHeight(const Rect& track, double shown) { return std::min(track.h, std::max(28, static_cast<int>(track.h * shown))); }
 }  // namespace
+
+void drawScrollbar(Painter& p, const Rect& track, double position, double shown) {
+    p.fill(track, themeColor("trough"));
+    if (shown >= 1) return;
+    int h = handleHeight(track, shown), y = track.y + static_cast<int>((track.h - h) * std::max(0.0, std::min(1.0, position)));
+    Rect handle(track.x + 2, y, track.w - 4, h);
+    p.fill(handle, themeColor("button_bg"));
+    p.fillBlend(handle, themeColor("fg"), 70);
+    p.frame(handle, themeColor("muted"));
+}
+
+double scrollbarPosition(int y, const Rect& track, double shown) {
+    if (shown >= 1) return 0;
+    int h = handleHeight(track, shown);
+    return std::max(0.0, std::min(1.0, static_cast<double>(y - track.y - h / 2) / std::max(1, track.h - h)));
+}
 
 // ------------------------------------------------------------------ Label
 Label::Label(Widget* parent, const std::string& text, const std::string& r) : Widget(parent), text_(text) {
@@ -116,9 +127,14 @@ void Button::paint(Painter& p) {
     p.frame(r, hasFocus() ? themeColor("select_bg") : themeColor("border"));
     Rect t = pressed_ ? r.adjusted(1, 1, 1, 1) : r;
     // Long translations: shrink the font a little before falling back to an ellipsis.
-    FontSpec f = uiFont(0, role == "accent" || role == "key");
+    FontSpec f = uiFont(0, bold || role == "accent" || role == "key");
+    f.italic = italic;
     for (int step = 0; step < 2 && Painter::measure(text_, f) > t.w - 8; ++step) f.size -= 1;
     p.textIn(t.adjusted(4, 0, -4, 0), text_, on ? themeColor(fg) : themeColor("muted"), f, AlignCenter);
+    if (underline) {
+        int w = Painter::measure(text_, f);
+        p.fill(Rect(t.x + (t.w - w) / 2, t.y + t.h / 2 + Painter::metrics(f).ascent / 2 + 2, w, 1), on ? themeColor(fg) : themeColor("muted"));
+    }
 }
 
 bool Button::mouseDown(const MouseEvent& e) {
@@ -311,6 +327,19 @@ void LineEdit::focusChanged(bool f) {
 }
 
 // ------------------------------------------------------------------ TextEdit
+namespace {
+bool overwriting = false;
+}
+
+bool overwriteMode() { return overwriting; }
+void setOverwriteMode(bool on) { overwriting = on; }
+
+size_t overwrittenLength(const std::string& text, size_t at, const std::string& typed) {
+    size_t end = at;
+    for (size_t i = 0; i < typed.size() && end < text.size() && text[end] != '\n' && text[end] != '\r'; i = nextChar(typed, i)) end = nextChar(text, end);
+    return end - at;
+}
+
 TextEdit::TextEdit(Widget* parent, bool mono) : Widget(parent), mono_(mono) { focusable = true; }
 
 FontSpec TextEdit::fontFor(size_t line) const {
@@ -496,7 +525,14 @@ void TextEdit::paint(Painter& p) {
             p.text(4 - scrollX_, y, l, c, f);
             if (hasFocus() && !readOnly && i == caret_.line) {
                 int cx = Painter::measure(l.substr(0, caret_.col), f);
-                p.fill(Rect(4 + cx - scrollX_, y, 1, h), fg);
+                if (overwriteMode() && !hasSel) {
+                    std::string under = l.substr(caret_.col, nextChar(l, caret_.col) - caret_.col);
+                    int w = Painter::measure(under.empty() ? " " : under, f);
+                    p.fill(Rect(4 + cx - scrollX_, y, std::max(3, w), h), fg);
+                    p.text(4 + cx - scrollX_, y, under, bg, f);
+                } else {
+                    p.fill(Rect(4 + cx - scrollX_, y, 1, h), fg);
+                }
             }
         }
         y += h;
@@ -557,6 +593,7 @@ bool TextEdit::wheel(int steps, int, int, Mods) {
 
 bool TextEdit::claimsKey(int k, Mods m) const {
     if (printableKey(k, m)) return !readOnly;
+    if (k == KeyInsert) return m.ctrl || !readOnly;
     if (m.ctrl) return k == 'A' || k == 'C' || (!readOnly && (k == 'V' || k == 'X' || k == 'Z' || k == 'Y'));
     return k == KeyLeft || k == KeyRight || k == KeyUp || k == KeyDown || k == KeyHome || k == KeyEnd || k == KeyPageUp ||
            k == KeyPageDown || k == KeyBackspace || k == KeyDelete || k == KeyReturn || (k == KeyTab && !readOnly);
@@ -564,6 +601,17 @@ bool TextEdit::claimsKey(int k, Mods m) const {
 
 bool TextEdit::key(int k, Mods m) {
     if (printableKey(k, m)) return !readOnly;  // handled by textInput()
+    if (k == KeyInsert) {  // with Ctrl or Shift: copy and paste
+        if (!m.ctrl && readOnly) return false;
+        if (m.ctrl || m.shift) {
+            Mods ctrl;
+            ctrl.ctrl = true;
+            return key(m.ctrl ? 'C' : 'V', ctrl);
+        }
+        setOverwriteMode(!overwriteMode());
+        update();
+        return true;
+    }
     bool sel = m.shift;
     auto finish = [&]() { if (!sel) anchor_ = caret_; ensureCaretVisible(); update(); return true; };
     if (m.ctrl) {
@@ -663,6 +711,10 @@ bool TextEdit::key(int k, Mods m) {
 bool TextEdit::textInput(const std::string& t) {
     if (readOnly) return false;
     snapshot(true);
+    if (overwriteMode() && caret_.line == anchor_.line && caret_.col == anchor_.col) {
+        std::string& l = lines_[caret_.line];
+        l.erase(caret_.col, overwrittenLength(l, caret_.col, t));
+    }
     insertText(t);
     if (onTyped) onTyped(t);
     return true;
@@ -842,8 +894,26 @@ public:
         for (auto& it : items_) h += it.separator ? 7 : rowH();
         return h;
     }
-    int indexAt(int y) const {
+    // Lists taller than the window scroll (wheel, arrow keys).
+    void scrollTo(int y) { scroll_ = std::max(0, std::min(preferredHeight() - height(), y)); update(); }
+    bool wheel(int steps, int, int, Mods) override { scrollTo(scroll_ - steps * 3 * rowH()); return true; }
+    void showHot() {
         int top = 2;
+        for (int i = 0; i < hot_; ++i) top += items_[static_cast<size_t>(i)].separator ? 7 : rowH();
+        if (height() <= 0) return;  // not placed yet
+        if (top < scroll_) scrollTo(top - 2);
+        if (top + rowH() > scroll_ + height()) scrollTo(top + rowH() + 2 - height());
+    }
+    void layout() override {
+        for (size_t i = 0; i < items_.size(); ++i) if (items_[i].radio && items_[i].checked && items_[i].checked()) {
+            int hot = hot_;
+            hot_ = static_cast<int>(i);
+            showHot();
+            hot_ = hot;
+        }
+    }
+    int indexAt(int y) const {
+        int top = 2 - scroll_;
         for (size_t i = 0; i < items_.size(); ++i) {
             int h = items_[i].separator ? 7 : rowH();
             if (y >= top && y < top + h) return items_[i].separator ? -1 : static_cast<int>(i);
@@ -854,8 +924,7 @@ public:
     void paint(Painter& p) override {
         Rect r(0, 0, width(), height());
         p.fill(r, themeColor("menu_bg"));
-        p.frame(r, themeColor("border"));
-        int top = 2;
+        int top = 2 - scroll_;
         for (size_t i = 0; i < items_.size(); ++i) {
             const MenuItem& it = items_[i];
             if (it.separator) { p.fill(Rect(6, top + 3, r.w - 12, 1), themeColor("border")); top += 7; continue; }
@@ -868,6 +937,7 @@ public:
             if (!it.shortcut.empty()) p.textIn(Rect(28, top, r.w - 40, row.h), it.shortcut, fg, uiFont(), AlignRight);
             top += rowH();
         }
+        p.frame(r, themeColor("border"));
     }
     bool mouseMove(const MouseEvent& e) override {
         int i = indexAt(e.y);
@@ -888,6 +958,7 @@ public:
             int i = ((hot_ < 0 ? (dir < 0 ? 0 : -1) : hot_) + dir * s + n * 4) % n;
             if (selectable(i)) { hot_ = i; break; }
         }
+        showHot();
         update();
     }
     bool key(int k, Mods m) override {
@@ -922,6 +993,7 @@ public:
     }
     int hot_ = -1;
 private:
+    int scroll_ = 0;
     std::vector<MenuItem> items_;
     PopupOptions opt_;
 };
@@ -935,7 +1007,7 @@ void popupMenu(Window* w, int x, int y, std::vector<MenuItem> items, std::functi
 
 void popupMenu(Window* w, int x, int y, std::vector<MenuItem> items, PopupOptions options) {
     auto* p = new PopupList(std::move(items), std::move(options));
-    int pw = p->preferredWidth(), ph = p->preferredHeight();
+    int pw = p->preferredWidth(), ph = std::min(p->preferredHeight(), w->height());  // a longer one scrolls
     x = std::max(0, std::min(x, w->width() - pw));
     if (y + ph > w->height()) y = std::max(0, w->height() - ph);
     p->setGeometry(x, y, pw, ph);
@@ -943,6 +1015,198 @@ void popupMenu(Window* w, int x, int y, std::vector<MenuItem> items, PopupOption
 }
 
 // ------------------------------------------------------------------ ComboBox
+namespace {
+class DropBox : public Widget {
+public:
+    DropBox(ComboBox& owner, std::function<void(int)> choose) : Widget(nullptr), owner_(owner), choose_(std::move(choose)) {
+        build();
+        hot_ = rowOf(owner_.current());
+    }
+    int rowH() const { return Painter::metrics(uiFont()).lineHeight + 8; }
+    int total() const { return static_cast<int>(rows_.size()) * rowH(); }
+    int preferredHeight() const { return std::min(kMostRows, static_cast<int>(rows_.size())) * rowH() + 2; }
+    int preferredWidth(int atLeast) const {
+        int w = 0;
+        for (const auto& t : owner_.items()) w = std::max(w, Painter::measure(t, uiFont()));
+        return std::max(atLeast, std::min(w, 360) + 34 + (owner_.useFavorites ? kStar : 0) + kBar);
+    }
+    // Favorites are what the user wants to see first.
+    void layout() override { if (!owner_.useFavorites || owner_.favorites.empty()) show(hot_, true); }
+
+    void paint(Painter& p) override {
+        Rect r(0, 0, width(), height());
+        p.fill(r, themeColor("menu_bg"));
+        int rh = rowH(), right = textRight();
+        p.pushClip(r.adjusted(1, 1, -1, -1));
+        for (int i = scroll_ / rh; i < static_cast<int>(rows_.size()); ++i) {
+            int top = 1 + i * rh - scroll_;
+            if (top >= r.h) break;
+            const Row& row = rows_[static_cast<size_t>(i)];
+            if (row.item < 0) {
+                p.textIn(Rect(8, top, right - 8, rh), row.heading, themeColor("heading"), uiFont(-1, true));
+                continue;
+            }
+            bool hot = i == hot_;
+            if (hot) p.fill(Rect(1, top, right - 1, rh), themeColor("menu_active_bg"));
+            Color fg = themeColor(hot ? "menu_active_fg" : "menu_fg");
+            if (row.item == owner_.current()) p.textIn(Rect(5, top, 16, rh), "\xE2\x97\x8F", fg, uiFont(-2), AlignCenter);
+            p.textIn(Rect(24, top, right - 28 - (hasStar(row) ? kStar : 0), rh), text(row), fg, uiFont());
+            if (hasStar(row)) star(p, right - kStar / 2, top + rh / 2, favorite(text(row)), hot ? fg : themeColor(favorite(text(row)) ? "heading" : "muted"));
+        }
+        p.popClip();
+        if (scrolls()) drawScrollbar(p, bar(), total(), height() - 2, scroll_);
+        p.frame(r, themeColor("border"));
+    }
+
+    bool wheel(int steps, int, int, Mods) override { scrollTo(scroll_ - steps * 3 * rowH()); return true; }
+    bool mouseMove(const MouseEvent& e) override {
+        if (drag_ && e.buttonDown) { scrollTo(scrollFromBar(e.y, bar(), total(), height() - 2)); return true; }
+        int i = rowAt(e.x, e.y);
+        if (i >= 0 && i != hot_) { hot_ = i; update(); }
+        return true;
+    }
+    bool mouseDown(const MouseEvent& e) override {
+        drag_ = scrolls() && e.x >= textRight();
+        if (drag_) scrollTo(scrollFromBar(e.y, bar(), total(), height() - 2));
+        return true;
+    }
+    bool mouseUp(const MouseEvent& e) override {
+        bool dragged = drag_;
+        drag_ = false;
+        int i = dragged ? -1 : rowAt(e.x, e.y);
+        if (i < 0) return true;
+        if (hasStar(rows_[static_cast<size_t>(i)]) && e.x >= textRight() - kStar) toggle(i);
+        else accept(i);  // deletes this
+        return true;
+    }
+    bool key(int k, Mods m) override {
+        int page = std::max(1, height() / rowH() - 1), last = static_cast<int>(rows_.size()) - 1;
+        switch (k) {
+            case KeyUp: step(hot_ - 1, -1); return true;
+            case KeyDown: step(hot_ + 1, 1); return true;
+            case KeyPageUp: step(std::max(0, hot_ - page), 1); return true;
+            case KeyPageDown: step(std::min(last, hot_ + page), -1); return true;
+            case KeyHome: step(0, 1); return true;
+            case KeyEnd: step(last, -1); return true;
+            case KeyReturn: if (hot_ >= 0) accept(hot_); return true;
+        }
+        if (m.ctrl || m.alt || k < 0x20 || k >= 0x7F) return false;
+        if (Application::instance().now() - typedAt_ > 1.0) typed_.clear();
+        std::string search = typed_ + static_cast<char>(k);
+        int found = k == ' ' && typed_.empty() ? -1 : find(search);
+        if (k == ' ' && found < 0) {  // not part of a name
+            if (hot_ >= 0 && hasStar(rows_[static_cast<size_t>(hot_)])) toggle(hot_);
+            return true;
+        }
+        typed_ = search;
+        typedAt_ = Application::instance().now();
+        if (found >= 0) step(found, 1);
+        return true;
+    }
+
+private:
+    struct Row {
+        int item;             // -1: a heading
+        std::string heading;
+        bool top = false;     // in the list of favorites
+    };
+    static constexpr int kMostRows = 14, kStar = 26;
+
+    void build() {
+        rows_.clear();
+        const auto& items = owner_.items();
+        int n = static_cast<int>(items.size()), first = owner_.useFavorites ? std::min(n, owner_.firstFavorite) : 0;
+        std::vector<int> top;
+        if (owner_.useFavorites)
+            for (int i = first; i < n; ++i) if (favorite(items[static_cast<size_t>(i)])) top.push_back(i);
+        for (int i = 0; i < first; ++i) rows_.push_back({i, ""});
+        if (!top.empty()) rows_.push_back({-1, owner_.favoritesTitle});
+        for (int i : top) rows_.push_back({i, "", true});
+        if (!top.empty()) rows_.push_back({-1, owner_.othersTitle});
+        for (int i = first; i < n; ++i) rows_.push_back({i, ""});
+    }
+    int find(const std::string& start) const {
+        auto plain = [](std::string t) {  // '_' needs Shift, '-' finds it too
+            for (char& c : t) c = c == '_' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return t;
+        };
+        for (size_t i = 0; i < rows_.size(); ++i)  // favorites come again below
+            if (rows_[i].item >= 0 && !rows_[i].top && plain(text(rows_[i]).substr(0, start.size())) == plain(start)) return static_cast<int>(i);
+        return -1;
+    }
+    const std::string& text(const Row& r) const { return owner_.items()[static_cast<size_t>(r.item)]; }
+    bool favorite(const std::string& t) const { return std::find(owner_.favorites.begin(), owner_.favorites.end(), t) != owner_.favorites.end(); }
+    bool hasStar(const Row& r) const { return owner_.useFavorites && r.item >= owner_.firstFavorite; }
+    bool scrolls() const { return total() > height() - 2; }
+    int textRight() const { return width() - 1 - (scrolls() ? kBar : 0); }
+    Rect bar() const { return Rect(width() - kBar - 1, 1, kBar, height() - 2); }
+    int rowOf(int item) const {
+        for (size_t i = 0; i < rows_.size(); ++i) if (rows_[i].item == item && item >= 0) return static_cast<int>(i);
+        return -1;
+    }
+    int rowAt(int x, int y) const {
+        int i = (y - 1 + scroll_) / rowH();
+        bool inside = x >= 0 && x < textRight() && y >= 1 && y < height() - 1 && i < static_cast<int>(rows_.size());
+        return inside && rows_[static_cast<size_t>(i)].item >= 0 ? i : -1;
+    }
+    void scrollTo(int y) { scroll_ = std::max(0, std::min(total() - (height() - 2), y)); update(); }
+    void show(int row, bool middle) {
+        if (row < 0 || height() <= 2) return;
+        int top = row * rowH(), page = height() - 2;
+        if (top >= scroll_ && top + rowH() <= scroll_ + page) return;
+        scrollTo(middle ? top - page / 2 : top < scroll_ ? top : top + rowH() - page);
+        update();
+    }
+    void step(int row, int dir) {  // to the next item from `row` on
+        while (row >= 0 && row < static_cast<int>(rows_.size()) && rows_[static_cast<size_t>(row)].item < 0) row += dir;
+        if (row < 0 || row >= static_cast<int>(rows_.size())) return;
+        hot_ = row;
+        show(hot_, false);
+        update();
+    }
+    void toggle(int row) {
+        Row r = rows_[static_cast<size_t>(row)];
+        std::string t = text(r);
+        typed_.clear();
+        auto it = std::find(owner_.favorites.begin(), owner_.favorites.end(), t);
+        if (it != owner_.favorites.end()) owner_.favorites.erase(it);
+        else owner_.favorites.push_back(t);
+        int before = static_cast<int>(rows_.size());
+        build();
+        // The list does not move under the mouse, although rows are added or removed at its top.
+        int moved = static_cast<int>(rows_.size()) - before;
+        if (!r.top) { hot_ = row + moved; scrollTo(scroll_ + moved * rowH()); }
+        else { hot_ = -1; scrollTo(scroll_); }
+        if (owner_.onFavorites) owner_.onFavorites();
+        update();
+    }
+    void accept(int row) {
+        int item = rows_[static_cast<size_t>(row)].item;
+        auto choose = choose_;
+        if (Window* w = window()) w->closePopup();  // deletes this
+        choose(item);
+    }
+    static void star(Painter& p, int cx, int cy, bool full, Color c) {
+        std::vector<std::pair<int, int>> pts;
+        for (int i = 0; i < 10; ++i) {
+            double a = -1.5708 + i * 0.628319, r = i % 2 ? 3.2 : 7.5;
+            pts.push_back({cx + static_cast<int>(std::lround(r * std::cos(a))), cy + static_cast<int>(std::lround(r * std::sin(a)))});
+        }
+        if (full) p.fillPolygon(pts, c);
+        pts.push_back(pts.front());
+        p.polyline(pts, c);
+    }
+
+    ComboBox& owner_;
+    std::function<void(int)> choose_;
+    std::vector<Row> rows_;
+    int hot_ = -1, scroll_ = 0;
+    bool drag_ = false;
+    std::string typed_;
+    double typedAt_ = -10;
+};
+}  // namespace
+
 ComboBox::ComboBox(Widget* parent, const std::vector<std::string>& items) : Widget(parent), items_(items) {
     focusable = true;
     font = uiFont();
@@ -967,22 +1231,24 @@ void ComboBox::choose(int i) {
 
 bool ComboBox::mouseDown(const MouseEvent& e) {
     if (e.button != MouseButton::Left) return false;
-    std::vector<MenuItem> items;
-    for (size_t i = 0; i < items_.size(); ++i) {
-        MenuItem it;
-        it.label = items_[i];
-        int idx = static_cast<int>(i);
-        it.action = [this, idx] { choose(idx); };
-        it.checked = [this, idx] { return current_ == idx; };
-        it.radio = true;
-        items.push_back(it);
-    }
-    Rect g = globalRect();
-    popupMenu(window(), g.x, g.bottom(), items);
+    open();
     return true;
 }
 
-bool ComboBox::key(int k, Mods) {
+void ComboBox::open() {
+    if (onOpen) onOpen();
+    Window* w = window();
+    if (!w || items_.empty()) return;
+    auto* box = new DropBox(*this, [this](int i) { choose(i); });
+    Rect g = globalRect();
+    int want = box->preferredHeight(), below = w->height() - g.bottom() - 4, above = g.y - 4;
+    int h = std::min(want, std::max(below, above)), bw = std::min(box->preferredWidth(width()), w->width());
+    box->setGeometry(std::max(0, std::min(g.x, w->width() - bw)), h <= below ? g.bottom() : g.y - h, bw, h);
+    w->openPopup(box);
+}
+
+bool ComboBox::key(int k, Mods m) {
+    if (k == KeyReturn || k == ' ' || (k == KeyDown && m.alt)) { open(); return true; }
     if (k == KeyUp) { choose(current_ - 1); return true; }
     if (k == KeyDown) { choose(current_ + 1); return true; }
     return false;

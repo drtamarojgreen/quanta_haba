@@ -11,6 +11,7 @@
 #include <vector>
 
 namespace haba {
+struct TissDbOptions;
 namespace ui {
 
 // Implemented by the main window.
@@ -254,6 +255,8 @@ private:
 
 // ------------------------------------------------------------------ dialogs
 std::optional<std::string> askNewDocumentKind(HWND owner, const std::string& initial);  // "presentation", "2d", ...
+// Asks where to install TissDB from (the repository or a folder) and does it. False: not installed.
+bool showInstallTissDbDialog(HWND owner, const TissDbOptions& options);
 void showSettingsDialog(HWND owner, const std::string& theme, const std::string& language,
                         std::function<void(const std::string&, const std::string&)> apply);
 void showRenderImageDialog(HWND owner, Session& s);

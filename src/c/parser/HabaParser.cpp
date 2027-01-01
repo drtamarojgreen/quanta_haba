@@ -146,51 +146,32 @@ HabaData HabaParser::fromJson(const std::string& json_str) {
         size_t start = json_str.find(search);
         if (start == std::string::npos) return std::string("");
         start += search.length();
-        // Finding the end quote while respecting escaped quotes
-        size_t end = start;
-        while (end < json_str.length()) {
-            if (json_str[end] == '\"' && json_str[end-1] != '\\') break;
-            end++;
+        size_t end = StringUtils::jsonStringEnd(json_str, start);
+        return StringUtils::unescapeJson(json_str.substr(start, end == std::string::npos ? end : end - start));
+    };
+    auto extractList = [&](const std::string& key) {
+        std::vector<std::string> list;
+        std::string search = "\"" + key + "\": [";
+        size_t pos = json_str.find(search);
+        if (pos == std::string::npos) return list;
+        pos += search.length();
+        // Brackets and quotes inside the strings do not end the list.
+        while ((pos = json_str.find_first_of("\"]", pos)) != std::string::npos && json_str[pos] == '"') {
+            size_t end = StringUtils::jsonStringEnd(json_str, pos + 1);
+            if (end == std::string::npos) break;
+            list.push_back(StringUtils::unescapeJson(json_str.substr(pos + 1, end - pos - 1)));
+            pos = end + 1;
         }
-        return StringUtils::unescapeJson(json_str.substr(start, end - start));
+        return list;
     };
 
     data.content = extract("content_layer");
     data.script = extract("script_layer");
     data.to_do = extract("to_do");
 
-    // Containers and Styles extraction
-    size_t c_start = json_str.find("\"containers\": [");
-    if (c_start != std::string::npos) {
-        c_start += 15;
-        size_t c_end = json_str.find("]", c_start);
-        std::string c_block = json_str.substr(c_start, c_end - c_start);
-        std::vector<std::string> containers;
-        size_t pos = 0;
-        while ((pos = c_block.find("\"", pos)) != std::string::npos) {
-            size_t end = c_block.find("\"", pos + 1);
-            containers.push_back(c_block.substr(pos + 1, end - pos - 1));
-            pos = end + 1;
-        }
-
-        size_t s_start = json_str.find("\"styles\": [");
-        if (s_start != std::string::npos) {
-            s_start += 11;
-            size_t s_end = json_str.find("]", s_start);
-            std::string s_block = json_str.substr(s_start, s_end - s_start);
-            std::vector<std::string> styles;
-            pos = 0;
-            while ((pos = s_block.find("\"", pos)) != std::string::npos) {
-                size_t end = s_block.find("\"", pos + 1);
-                styles.push_back(s_block.substr(pos + 1, end - pos - 1));
-                pos = end + 1;
-            }
-
-            for (size_t i = 0; i < containers.size(); ++i) {
-                data.presentation_items.push_back({containers[i], (i < styles.size() ? styles[i] : "")});
-            }
-        }
-    }
+    std::vector<std::string> containers = extractList("containers"), styles = extractList("styles");
+    for (size_t i = 0; i < containers.size(); ++i)
+        data.presentation_items.push_back({containers[i], i < styles.size() ? styles[i] : ""});
 
     return data;
 }

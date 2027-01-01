@@ -16,7 +16,7 @@ namespace ui {
 
 const std::vector<std::pair<const char*, const char*>> kDocumentKinds = {
     {"presentation", N_("Presentation")}, {"2d", N_("2D Graphics")}, {"3d", N_("3D Model")},
-    {"anim2d", N_("2D Animation")}, {"anim3d", N_("3D Animation")},
+    {"anim2d", N_("2D Animation")}, {"anim3d", N_("3D Animation")}, {"text", N_("Large Text Document")},
 };
 
 namespace {
@@ -26,6 +26,7 @@ const char* kDescriptions[] = {
     N_("Modeling, sculpting and rendering of 3D scenes (.habab)."),
     N_("Keyframed 2D vector animation with onion skinning (.habab)."),
     N_("Keyframed 3D scene animation, ray-traced frame export (.habab)."),
+    N_("Plain text of any size in the context editor, with spelling, find and replace."),
 };
 
 Button* addButton(Widget* parent, const std::string& text, int x, int y, int w, int h, std::function<void()> fn,
@@ -48,7 +49,7 @@ std::optional<std::string> askNewDocumentKind(Window* owner, const std::string& 
     std::optional<std::string> result;
     int choice = 0;
     for (size_t i = 0; i < kDocumentKinds.size(); ++i) if (initial == kDocumentKinds[i].first) choice = static_cast<int>(i);
-    Dialog d(owner, T("New Document"), 560, 384);
+    Dialog d(owner, T("New Document"), 560, 440);
     addLabel(d.body(), T("What would you like to create?"), 16, 12, 528, 26, "heading");
     std::vector<Button*> radios;
     auto select = [&](int i) {

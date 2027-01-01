@@ -10,6 +10,9 @@
 
 #include "WinUi.h"
 #include "Views.h"
+#include "ContextPanel.h"
+#include "HabadFile.h"
+#include "TissDbConnector.h"
 #include "ConfigManager.h"
 #include "HabaParser.h"
 #include "Help.h"
@@ -37,7 +40,8 @@ enum Command : UINT {
     CmdNew = 1000, CmdOpen, CmdSave, CmdSaveAs, CmdImportObj, CmdExportObj, CmdRenderImage, CmdRenderAnim, CmdSettings, CmdExit,
     CmdUndo, CmdRedo, CmdFind, CmdRecordMacro, CmdPlayMacro, CmdViewPresentation, CmdViewGraphics, CmdModelDemo,
     CmdConfigure, CmdExportHtml, CmdExportPng, CmdDocInfo, CmdGitStatus, CmdGitStage, CmdGitCommit, CmdGitLog, CmdGuide,
-    CmdAbout, CmdHelp, CmdShortcuts, CmdProfileBase = 1100
+    CmdAbout, CmdHelp, CmdShortcuts,
+    CmdOpenContext, CmdViewContext, CmdReplace, CmdFindNext, CmdFindPrevious, CmdGoToPage, CmdMisspelling, CmdProfileBase = 1100
 };
 
 const char* kPresentationTemplate =
@@ -120,6 +124,10 @@ public:
     std::unique_ptr<PresentationView> presentation;
     std::unique_ptr<GraphicsView> graphics;
     bool graphicsActive = false;
+    std::unique_ptr<ContextPanel> context;  // large text documents; created when first used
+    bool contextActive = false;
+    bool asked = false;                     // whether to install TissDB
+    HWND focusBefore = nullptr;             // while another program is in front
     std::string currentFile;
     ConfigManager configManager;
     std::unique_ptr<OAuthClient> oauth;
@@ -138,6 +146,7 @@ public:
         HMENU file = m.popup();
         m.item(file, CmdNew, "New...", L"Ctrl+N");
         m.item(file, CmdOpen, "Open...", L"Ctrl+O");
+        m.item(file, CmdOpenContext, "Open in Context Editor...", L"Ctrl+Shift+O");
         m.item(file, CmdSave, "Save", L"Ctrl+S");
         m.item(file, CmdSaveAs, "Save As...", L"Ctrl+Shift+S");
         m.separator(file);
@@ -157,13 +166,18 @@ public:
         m.item(edit, CmdRedo, "Redo", L"Ctrl+Y");
         m.separator(edit);
         m.item(edit, CmdFind, "Find...", L"Ctrl+F");
+        m.item(edit, CmdReplace, "Replace...", L"Ctrl+H");
+        m.item(edit, CmdFindNext, "Find Next", L"F3");
+        m.item(edit, CmdGoToPage, "Go to Page...", L"Ctrl+G");
+        m.item(edit, CmdMisspelling, "Next Misspelling", L"F7");
         m.separator(edit);
         m.item(edit, CmdRecordMacro, "Record Macro", L"", presentation && presentation->recording);
         m.item(edit, CmdPlayMacro, "Play Macro");
         m.cascade(bar, edit, "Edit", true);
 
         HMENU view = m.popup();
-        m.radio(view, CmdViewPresentation, "Presentation Editor", !graphicsActive);
+        m.radio(view, CmdViewPresentation, "Presentation Editor", !graphicsActive && !contextActive);
+        m.radio(view, CmdViewContext, "Context Editor (Large Documents)", contextActive);
         m.radio(view, CmdViewGraphics, "Graphics Editor (2D / 3D)", graphicsActive);
         m.cascade(bar, view, "View", true);
 
@@ -224,6 +238,8 @@ public:
             {FCONTROL | FSHIFT | FVIRTKEY, 'S', CmdSaveAs}, {FCONTROL | FVIRTKEY, 'Z', CmdUndo}, {FCONTROL | FVIRTKEY, 'Y', CmdRedo},
             {FCONTROL | FSHIFT | FVIRTKEY, 'Z', CmdRedo}, {FCONTROL | FVIRTKEY, VK_OEM_COMMA, CmdSettings},
             {FCONTROL | FVIRTKEY, 'F', CmdFind}, {FVIRTKEY, VK_F1, CmdHelp},
+            {FCONTROL | FSHIFT | FVIRTKEY, 'O', CmdOpenContext}, {FCONTROL | FVIRTKEY, 'H', CmdReplace}, {FCONTROL | FVIRTKEY, 'G', CmdGoToPage},
+            {FVIRTKEY, VK_F3, CmdFindNext}, {FSHIFT | FVIRTKEY, VK_F3, CmdFindPrevious}, {FVIRTKEY, VK_F7, CmdMisspelling},
         };
         accel = CreateAcceleratorTableW(a, static_cast<int>(sizeof(a) / sizeof(a[0])));
     }
@@ -231,13 +247,15 @@ public:
     // ---------------------------------------------------------------- workspaces
     void updateTitle() {
         std::wstring title;
-        if (graphicsActive && graphics) {
+        if (contextActive) {
+            title = T("Haba Editor") + L" - " + W(context->displayName()) + L" [" + T("Context Editor") + L"]";
+        } else if (graphicsActive && graphics) {
             title = T("Haba Editor") + L" - " + W(graphics->session().displayName()) + L" [" + T(graphics->session().typeName()) + L"]";
         } else {
             std::wstring name = currentFile.empty() ? T("Untitled.haba") : fs::u8path(currentFile).filename().wstring();
             title = T("Haba Editor") + L" - " + name + L" [" + T("Presentation") + L"]";
         }
-        SetWindowTextW(hwnd, title.c_str());
+        if (title != text(hwnd)) SetWindowTextW(hwnd, title.c_str());
     }
 
     void layout() {
@@ -245,16 +263,76 @@ public:
         GetClientRect(hwnd, &rc);
         if (presentation) move(presentation->hwnd(), 0, 0, rc.right, rc.bottom);
         if (graphics) move(graphics->hwnd(), 0, 0, rc.right, rc.bottom);
+        if (context) move(context->hwnd(), 0, 0, rc.right, rc.bottom);
     }
 
-    void showWorkspace(bool gfx) {
-        graphicsActive = gfx && graphics;
-        ShowWindow(presentation->hwnd(), graphicsActive ? SW_HIDE : SW_SHOW);
+    void showWorkspace(bool gfx, bool ctx = false) {
+        contextActive = ctx && context;
+        graphicsActive = gfx && graphics && !contextActive;
+        if (context) ShowWindow(context->hwnd(), contextActive ? SW_SHOW : SW_HIDE);
+        ShowWindow(presentation->hwnd(), graphicsActive || contextActive ? SW_HIDE : SW_SHOW);
         if (graphics) ShowWindow(graphics->hwnd(), graphicsActive ? SW_SHOW : SW_HIDE);
-        CheckMenuItem(GetMenu(hwnd), CmdViewPresentation, graphicsActive ? MF_UNCHECKED : MF_CHECKED);
+        CheckMenuItem(GetMenu(hwnd), CmdViewPresentation, graphicsActive || contextActive ? MF_UNCHECKED : MF_CHECKED);
+        CheckMenuItem(GetMenu(hwnd), CmdViewContext, contextActive ? MF_CHECKED : MF_UNCHECKED);
         CheckMenuItem(GetMenu(hwnd), CmdViewGraphics, graphicsActive ? MF_CHECKED : MF_UNCHECKED);
         layout();
+        if (contextActive) context->focus();
         updateTitle();
+    }
+
+    // ---------------------------------------------------------------- context editor
+    bool installPageStore() {
+        asked = true;
+        return showInstallTissDbDialog(hwnd, TissDbOptions::fromEnvironment(configDirectory(), exeDirectory()));
+    }
+    // When the editor has started: asks for TissDB unless opening a document already did.
+    void offerPageStore() {
+        if (!asked && !TissDbConnector(TissDbOptions::fromEnvironment(configDirectory(), exeDirectory())).available()) installPageStore();
+    }
+
+    // `start`: with a new (or recovered) document when nothing is open there.
+    void showContext(bool start = true) {
+        if (!context) {
+            ContextHostCalls calls;
+            calls.message = [this](const std::string& title, const std::string& body, ContextHostCalls::Buttons b, ContextHostCalls::Icon i) {
+                static const UINT buttons[] = {MB_OK, MB_YESNO, MB_YESNOCANCEL};
+                static const UINT icons[] = {MB_ICONINFORMATION, MB_ICONWARNING, MB_ICONERROR, MB_ICONQUESTION};
+                int r = message(hwnd, title, W(body), buttons[b] | icons[i]);
+                return r == IDYES ? ContextHostCalls::AnswerYes : r == IDNO ? ContextHostCalls::AnswerNo
+                       : r == IDCANCEL ? ContextHostCalls::AnswerCancel : ContextHostCalls::AnswerOk;
+            };
+            calls.prompt = [this](const std::string& title, const std::string& label, const std::string& initial) {
+                return promptText(hwnd, title, label, initial);
+            };
+            calls.askSavePath = [this] { return saveFile(hwnd, {{"Text Files", L"*.txt;*.md;*.haba"}, {"Binary Haba Documents", L"*.habad"}, {"All Files", L"*.*"}}, L"txt"); };
+            calls.installPageStore = [this] { return installPageStore(); };
+            calls.log = [this](const std::string& m) { log(m); };
+            calls.stateChanged = [this] { updateTitle(); };
+            calls.spellingChanged = [this](const std::string& dictionary, bool on) {
+                settings.setValue("spelling", on ? dictionary : "off");
+                settings.save();
+            };
+            calls.favoritesChanged = [this](const std::vector<std::string>& names) {
+                settings.setValue("spelling_favorites", joinWords(names));
+                settings.save();
+            };
+            context = std::make_unique<ContextPanel>(hwnd, exeDirectory(), settings.value("spelling"), splitWords(settings.value("spelling_favorites")), std::move(calls));
+        }
+        showWorkspace(false, true);
+        if (start) context->start();
+    }
+
+    bool openInContext(const std::string& path) {
+        showContext(false);
+        bool ok = context->open(path);
+        if (!ok) context->start();
+        return ok;
+    }
+
+    ContextPanel* activeContext(const char* feature) {
+        if (contextActive) return context.get();
+        message(hwnd, feature, W(format(tr("{feature} works in the context editor (View menu)."), {{"feature", tr(feature)}})), MB_OK | MB_ICONINFORMATION);
+        return nullptr;
     }
 
     bool installGraphics(std::unique_ptr<Session> s) {
@@ -268,6 +346,11 @@ public:
     }
 
     void createDocument(const std::string& kind) {
+        if (kind == "text") {
+            showContext(false);
+            context->newDocument();
+            return;
+        }
         if (kind == "presentation") {
             presentation->setRawText(kPresentationTemplate);
             currentFile.clear();
@@ -283,7 +366,7 @@ public:
     }
 
     void newFile() {
-        if (auto kind = askNewDocumentKind(hwnd, "presentation")) createDocument(*kind);
+        if (auto kind = askNewDocumentKind(hwnd, contextActive ? "text" : "presentation")) createDocument(*kind);
     }
 
     void showGraphics() {
@@ -307,38 +390,57 @@ public:
             log(format(tr("Opened {path} ({kind})"), {{"path", path}, {"kind", tr(kindName)}}));
             return true;
         }
-        std::ifstream f(fs::u8path(path), std::ios::binary);
-        if (!f) {
-            message(hwnd, "File Load Error", W(format(tr("Could not load file: {error}"), {{"error", path}})), MB_OK | MB_ICONERROR);
+        if (contextActive) return openInContext(path);  // documents open in the workspace on screen
+        std::string text;
+        try {
+            if (hasExtension(path, ".habad") || isHabadFile(path)) {
+                if (HabadReader(path).kind() == HabadKind::Text) return openInContext(path);
+                text = readHabad(path);
+            } else {
+                std::ifstream f(fs::u8path(path), std::ios::binary);
+                if (!f) throw std::runtime_error(format(tr("Could not load file: {error}"), {{"error", path}}));
+                std::stringstream ss;
+                ss << f.rdbuf();
+                text = ss.str();
+            }
+        } catch (const std::exception& e) {
+            message(hwnd, "File Load Error", W(e.what()), MB_OK | MB_ICONERROR);
             return false;
         }
-        std::stringstream ss;
-        ss << f.rdbuf();
-        presentation->setRawText(ss.str());
+        presentation->setRawText(text);
         currentFile = path;
         showWorkspace(false);
         return true;
     }
 
     void openFile() {
-        auto p = ui::openFile(hwnd, {{"All Haba Documents", L"*.haba;*.habab"}, {"Haba Presentations", L"*.haba"},
-                                     {"Haba Graphics", L"*.habab"}, {"All Files", L"*.*"}});
+        auto p = ui::openFile(hwnd, {{"All Haba Documents", L"*.haba;*.habad;*.habab"}, {"Haba Presentations", L"*.haba"},
+                                     {"Binary Haba Documents", L"*.habad"}, {"Haba Graphics", L"*.habab"}, {"All Files", L"*.*"}});
         if (p) openPath(*p);
     }
 
     bool savePresentation(bool ask) {
         std::string path = currentFile;
         if (ask || path.empty()) {
-            auto p = saveFile(hwnd, {{"Haba Presentations", L"*.haba"}, {"All Files", L"*.*"}}, L"haba");
+            auto p = saveFile(hwnd, {{"Haba Presentations", L"*.haba"}, {"Binary Haba Documents", L"*.habad"}, {"All Files", L"*.*"}}, L"haba");
             if (!p) return false;
             path = *p;
         }
         HabaParser parser;
         HabaData data = parser.parse(presentation->rawText());
         data.script = presentation->scriptText();
-        std::ofstream f(fs::u8path(path), std::ios::binary | std::ios::trunc);
-        if (!f) { message(hwnd, "Save Failed", W(path), MB_OK | MB_ICONERROR); return false; }
-        f << parser.build(data);
+        if (hasExtension(path, ".habad")) {
+            try {
+                writeHabad(path, HabadKind::Presentation, parser.build(data));
+            } catch (const std::exception& e) {
+                message(hwnd, "Save Failed", W(e.what()), MB_OK | MB_ICONERROR);
+                return false;
+            }
+        } else {
+            std::ofstream f(fs::u8path(path), std::ios::binary | std::ios::trunc);
+            if (!f) { message(hwnd, "Save Failed", W(path), MB_OK | MB_ICONERROR); return false; }
+            f << parser.build(data);
+        }
         currentFile = path;
         updateTitle();
         return true;
@@ -346,7 +448,7 @@ public:
 
     bool confirmExit() {
         if (graphics && !graphics->confirmClose()) return false;
-        return true;
+        return !context || context->confirmClose();
     }
 
     GraphicsView* activeGraphics(const char* feature) {
@@ -370,6 +472,7 @@ public:
         else {
             rebuildMenu();  // menu background brush was recreated
             if (graphics) graphics->onThemeChanged();
+            if (context) context->themeChanged();
         }
         refreshTheme(hwnd);
         updateTitle();
@@ -397,8 +500,9 @@ public:
             graphics->setSelectedId(sel);
             graphics->refreshPanels();
         }
+        if (context) context->languageChanged();
         rebuildMenu();
-        showWorkspace(graphicsActive);
+        showWorkspace(graphicsActive, contextActive);
     }
 
     // ---------------------------------------------------------------- presentation tools
@@ -458,6 +562,7 @@ public:
     }
 
     std::string activePath() const {
+        if (contextActive) return context->path();
         if (graphicsActive && graphics) return graphics->session().path;
         return currentFile;
     }
@@ -507,7 +612,9 @@ public:
 
     void documentInfo() {
         std::wstring body;
-        if (graphicsActive && graphics) {
+        if (contextActive) {
+            body = W(context->info());
+        } else if (graphicsActive && graphics) {
             HgDoc* d = graphics->session().doc();
             int n = hg_doc_info_json(d, nullptr, 0);
             std::string json(static_cast<size_t>(n) + 1, '\0');
@@ -532,8 +639,8 @@ public:
         switch (id) {
             case CmdNew: newFile(); break;
             case CmdOpen: openFile(); break;
-            case CmdSave: if (graphicsActive && graphics) graphics->save(); else savePresentation(currentFile.empty()); break;
-            case CmdSaveAs: if (graphicsActive && graphics) graphics->saveAs(); else savePresentation(true); break;
+            case CmdSave: if (contextActive) context->save(false); else if (graphicsActive && graphics) graphics->save(); else savePresentation(currentFile.empty()); break;
+            case CmdSaveAs: if (contextActive) context->save(true); else if (graphicsActive && graphics) graphics->saveAs(); else savePresentation(true); break;
             case CmdImportObj: if (auto g = activeGraphics("Import OBJ")) g->importObj(); break;
             case CmdExportObj: if (auto g = activeGraphics("Export OBJ")) g->exportObj(); break;
             case CmdExportPng:
@@ -551,9 +658,19 @@ public:
                                    [this](const std::string& t, const std::string& l) { applySettings(t, l); });
                 break;
             case CmdExit: if (confirmExit()) DestroyWindow(hwnd); break;
-            case CmdUndo: if (graphicsActive && graphics) graphics->undo(); else presentation->undo(); break;
-            case CmdRedo: if (graphicsActive && graphics) graphics->redo(); else presentation->redo(); break;
+            case CmdUndo: if (contextActive) context->undo(); else if (graphicsActive && graphics) graphics->undo(); else presentation->undo(); break;
+            case CmdRedo: if (contextActive) context->redo(); else if (graphicsActive && graphics) graphics->redo(); else presentation->redo(); break;
+            case CmdOpenContext:
+                if (auto p = ui::openFile(hwnd, {{"Text Files", L"*.txt;*.md;*.haba;*.habad"}, {"All Files", L"*.*"}})) openInContext(*p);
+                break;
+            case CmdViewContext: showContext(); break;
+            case CmdReplace: if (auto c = activeContext("Replace...")) c->find(true); break;
+            case CmdFindNext: if (contextActive) context->findNext(true); break;
+            case CmdFindPrevious: if (contextActive) context->findNext(false); break;
+            case CmdGoToPage: if (auto c = activeContext("Go to Page...")) c->goToPage(); break;
+            case CmdMisspelling: if (auto c = activeContext("Next Misspelling")) c->nextMisspelling(); break;
             case CmdFind:
+                if (contextActive) { context->find(false); break; }
                 showWorkspace(false);
                 if (auto t = promptText(hwnd, "Find...", "Find...", "")) {
                     if (!presentation->find(W(*t))) message(hwnd, "Find...", T("Text not found."), MB_OK | MB_ICONINFORMATION);
@@ -631,10 +748,21 @@ public:
         switch (msg) {
             case WM_ERASEBKGND: paintBackground(h, reinterpret_cast<HDC>(wp)); return 1;
             case WM_SIZE: if (w) w->layout(); return 0;
+            case WM_ACTIVATE:  // Windows forgets which control had the focus
+                if (w && LOWORD(wp) == WA_INACTIVE) {
+                    HWND focus = GetFocus();
+                    if (focus && IsChild(h, focus)) w->focusBefore = focus;
+                    return 0;
+                }
+                break;
+            case WM_SETFOCUS:
+                if (w && w->focusBefore && IsWindowVisible(w->focusBefore)) SetFocus(w->focusBefore);
+                else if (w && w->contextActive) w->context->focus();
+                return 0;
             case WM_COMMAND: if (w && HIWORD(wp) <= 1 && lp == 0) w->command(LOWORD(wp)); return 0;
             case WM_CLOSE: if (w && w->confirmExit()) DestroyWindow(h); return 0;
             case WM_DESTROY:
-                if (w) { w->graphics.reset(); w->presentation.reset(); }
+                if (w) { w->contextActive = false; w->context.reset(); w->graphics.reset(); w->presentation.reset(); }
                 PostQuitMessage(0);
                 return 0;
         }
@@ -680,16 +808,20 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int nCmdShow) {
 
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    if (argv && argc > 1) {
-        std::string path = narrow(argv[1]);
+    bool inContext = argv && argc > 1 && std::wstring(argv[1]) == L"--context";  // gui_editor --context [file.txt]
+    int fileArg = inContext ? 2 : 1;
+    ShowWindow(app->hwnd, nCmdShow);
+    if (inContext && argc <= fileArg) app->showContext();
+    if (argv && argc > fileArg) {
+        std::string path = narrow(argv[fileArg]);
         std::error_code ec;
-        if (fs::exists(fs::u8path(path), ec)) app->openPath(path);
+        if (fs::exists(fs::u8path(path), ec)) inContext ? app->openInContext(path) : app->openPath(path);
         else message(app->hwnd, "File Not Found", W(format(tr("The specified file does not exist: {path}"), {{"path", path}})), MB_OK | MB_ICONWARNING);
     }
     if (argv) LocalFree(argv);
 
-    ShowWindow(app->hwnd, nCmdShow);
     UpdateWindow(app->hwnd);
+    app->offerPageStore();
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
         if (HWND help = helpWindow()) {  // keyboard navigation in the modeless help window

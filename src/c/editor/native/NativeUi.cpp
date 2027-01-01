@@ -298,6 +298,13 @@ std::optional<std::string> fileDialog(Window* owner, FileMode mode, const std::v
     filterBox->setItems(filterNames);
     filterBox->setCurrent(0);
 
+    // The extension that belongs to the chosen file type ("*.habad"), or the default one.
+    auto extension = [&] {
+        int i = filterBox->current();
+        std::string p = i >= 0 && i < static_cast<int>(filters.size()) ? filters[i].patterns : "";
+        return p.size() > 2 && p.compare(0, 2, "*.") == 0 && p.find_first_of("*?;", 2) == std::string::npos ? p.substr(2) : defExt;
+    };
+
     struct Entry { std::string name; bool dir; };
     std::vector<Entry> entries;
     auto refresh = [&] {
@@ -367,7 +374,7 @@ std::optional<std::string> fileDialog(Window* owner, FileMode mode, const std::v
                 return;
             }
         } else {
-            if (!defExt.empty() && p.extension().empty()) p += "." + defExt;
+            if (!extension().empty() && p.extension().empty()) p += "." + extension();
             if (!fs::is_directory(p.parent_path(), e2)) {
                 message(&d, "Save Failed", p.parent_path().u8string(), Buttons::Ok, Icon::Error);
                 return;
@@ -386,7 +393,15 @@ std::optional<std::string> fileDialog(Window* owner, FileMode mode, const std::v
     home->onClick = [&] { enter(homeDir()); };
     path->onCommit = [&] { if (!enter(path->text())) { path->setText(dir); status->setText(T("Folder not found")); } };
     hidden->onClick = refresh;
-    filterBox->onChange = [&](int) { refresh(); };
+    filterBox->onChange = [&](int) {
+        // Saving: a name that has the extension of another type gets the one of this type.
+        fs::path n = fs::u8path(name->text());
+        bool known = false;
+        for (const auto& f : filters) known = known || (f.patterns != "*" && matches(n.filename().u8string(), f.patterns));
+        if (mode == FileMode::Save && known && !matches(n.filename().u8string(), filters[filterBox->current()].patterns))
+            name->setText(n.replace_extension(extension()).u8string());
+        refresh();
+    };
     list->onSelect = [&](int i) {
         if (mode != FileMode::Folder && i >= 0 && i < static_cast<int>(entries.size()) && !entries[i].dir) name->setText(entries[i].name);
     };

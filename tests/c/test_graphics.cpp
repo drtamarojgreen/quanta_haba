@@ -227,6 +227,144 @@ bool Gfx_SculptCopyOnWriteProtectsSnapshots() {
     return true;
 }
 
+// What every brush is there for, on the top of a sphere.
+bool Gfx_SculptBrushesDoWhatTheirNamesSay() {
+    auto mesh = [](Scene3D& s, uint32_t id) -> const Mesh& { return *s.meshOf(*s.findNode(id)); };
+    auto sphere = [](Scene3D& s) { return s.addNode("S", s.addMesh(std::make_shared<Mesh>(Mesh::makePrimitive(Primitive::IcoSphere, 4)))); };
+    auto dab = [](Brush b, float strength = 1.0f) {
+        SculptDab d;
+        d.brush = b;
+        d.center = Vec3(0, 1, 0);
+        d.normal = Vec3(0, 1, 0);
+        d.radius = 0.5f;
+        d.strength = strength;
+        return d;
+    };
+    auto top = [&](Scene3D& s, uint32_t id) { float y = -9; for (auto& p : mesh(s, id).positions) y = std::max(y, p.y); return y; };
+    auto roughness = [&](Scene3D& s, uint32_t id) {  // variance of the distance from the centre, near the top
+        float sum = 0, squares = 0;
+        int n = 0;
+        for (auto& p : mesh(s, id).positions)
+            if (std::hypot(p.x, p.z) < 0.3f && p.y > 0) { float r = std::sqrt(dot(p, p)); sum += r; squares += r * r; ++n; }
+        return squares / static_cast<float>(n) - sum * sum / static_cast<float>(n * n);
+    };
+    auto spread = [&](Scene3D& s, uint32_t id) {  // mean distance from the axis, of the points that were near it
+        float sum = 0;
+        int n = 0;
+        Mesh original = Mesh::makePrimitive(Primitive::IcoSphere, 4);
+        for (size_t i = 0; i < original.positions.size(); ++i) {
+            const Vec3 &o = original.positions[i], &p = mesh(s, id).positions[i];
+            if (o.y > 0 && std::hypot(o.x, o.z) < 0.3f) { sum += std::hypot(p.x, p.z); ++n; }
+        }
+        return sum / static_cast<float>(n);
+    };
+    {   // Inflate goes outwards, inverted inwards.
+        Scene3D a, b;
+        uint32_t ia = sphere(a), ib = sphere(b);
+        SculptDab d = dab(Brush::Inflate);
+        ASSERT_TRUE(sculpt(a, ia, d) > 0);
+        d.invert = true;
+        sculpt(b, ib, d);
+        ASSERT_TRUE(top(a, ia) > 1.02f && top(b, ib) < 0.99f);
+    }
+    {   // Smooth takes away a spike, Flatten makes a plane.
+        Scene3D s;
+        uint32_t id = sphere(s);
+        auto spiky = std::make_shared<Mesh>(mesh(s, id));
+        for (size_t i = 0; i < spiky->positions.size(); i += 3) if (spiky->positions[i].y > 0.9f) spiky->positions[i] = spiky->positions[i] * 1.1f;
+        uint32_t rough = s.addNode("R", s.addMesh(spiky));
+        float before = roughness(s, rough);
+        for (int i = 0; i < 4; ++i) sculpt(s, rough, dab(Brush::Smooth));
+        ASSERT_TRUE(roughness(s, rough) < before * 0.7f);
+        SculptDab flat = dab(Brush::Flatten);
+        flat.center = Vec3(0, 0.95f, 0);
+        for (int i = 0; i < 6; ++i) sculpt(s, id, flat);
+        ASSERT_TRUE(top(s, id) < 0.97f && top(s, id) > 0.9f);
+    }
+    {   // Pinch pulls together, inverted apart; Crease pulls together and digs in.
+        Scene3D s, t, u;
+        uint32_t a = sphere(s), b = sphere(t), c = sphere(u);
+        float before = spread(s, a);
+        SculptDab d = dab(Brush::Pinch);
+        sculpt(s, a, d);
+        d.invert = true;
+        sculpt(t, b, d);
+        sculpt(u, c, dab(Brush::Crease));
+        ASSERT_TRUE(spread(s, a) < before * 0.97f && spread(t, b) > before * 1.03f);
+        ASSERT_TRUE(spread(u, c) < before * 0.99f && top(u, c) < 1.0f);
+    }
+    {   // Grab moves along; nothing happens outside the brush.
+        Scene3D s;
+        uint32_t id = sphere(s);
+        SculptDab d = dab(Brush::Grab);
+        d.grabDelta = Vec3(0, 0.5f, 0);
+        ASSERT_TRUE(sculpt(s, id, d) > 0);
+        ASSERT_TRUE(near(top(s, id), 1.5f, 0.02f));
+        float bottom = 9;
+        for (auto& p : mesh(s, id).positions) bottom = std::min(bottom, p.y);
+        ASSERT_TRUE(near(bottom, -1.0f));
+    }
+    return true;
+}
+
+// The report of a document's parts, and what is refused though its checksums are right.
+bool Gfx_HababValidation() {
+    std::string err, path = tmpPath("validate.habab");
+    struct Remove { std::string p; ~Remove() { std::remove(p.c_str()); } } remove{path};
+    Document d = sampleScene();
+    std::vector<uint8_t> good;
+    ASSERT_TRUE(HababIO::writeToMemory(d, good, err));
+    auto write = [&](const std::vector<uint8_t>& b) { std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(b.data()), static_cast<std::streamsize>(b.size())); };
+    auto report = [&](const std::vector<uint8_t>& b, bool& ok) {
+        write(b);
+        std::vector<std::string> lines;
+        ok = HababIO::validate(path, lines, err);
+        std::string all;
+        for (auto& l : lines) all += l + "\n";
+        return all;
+    };
+    bool ok = false;
+    std::string text = report(good, ok);
+    ASSERT_TRUE(ok && text.find("header: v1.") == 0 && text.find("HEND: ") != std::string::npos && text.find("MISMATCH") == std::string::npos);
+    std::vector<uint8_t> bad = good;
+    bad[44] ^= 1;
+    text = report(bad, ok);
+    ASSERT_TRUE(!ok && text.find("CRC MISMATCH") != std::string::npos && text.find("HEND: ") != std::string::npos && err == "document failed validation");
+    bad = good;
+    bad.resize(good.size() - 20);
+    ASSERT_TRUE(report(bad, ok).find("TRUNCATED") != std::string::npos && !ok);
+    bad.resize(10);
+    report(bad, ok);
+    ASSERT_TRUE(!ok);
+    std::vector<std::string> none;
+    ASSERT_TRUE(!HababIO::validate(path + ".missing", none, err));
+
+    // A part with other contents and the right checksum.
+    auto change = [&](const char* tag, size_t at, std::vector<uint8_t> with) {
+        std::vector<uint8_t> b = good;
+        for (size_t pos = 32; pos + 12 <= b.size();) {
+            uint32_t len = b[pos + 4] | b[pos + 5] << 8 | b[pos + 6] << 16 | static_cast<uint32_t>(b[pos + 7]) << 24;
+            if (std::memcmp(&b[pos], tag, 4) == 0) {
+                std::copy(with.begin(), with.end(), b.begin() + static_cast<long>(pos + 8 + at));
+                uint32_t c = crc32(&b[pos + 8], len, crc32(&b[pos], 4));
+                for (int i = 0; i < 4; ++i) b[pos + 8 + len + static_cast<size_t>(i)] = static_cast<uint8_t>(c >> (8 * i));
+                return b;
+            }
+            pos += 12 + len;
+        }
+        return std::vector<uint8_t>();
+    };
+    Document r;
+    const std::vector<uint8_t> nan = {0, 0, 0xC0, 0x7F};
+    std::vector<uint8_t> b = change("TIME", 0, {nan[0], nan[1], nan[2], nan[3]});
+    ASSERT_TRUE(!b.empty() && !HababIO::readFromMemory(b, r, err) && err == "invalid timeline range in TIME chunk");
+    Document c(static_cast<DocType>(HG_DOC_2D));
+    ASSERT_TRUE(HababIO::writeToMemory(c, good, err));
+    b = change("CNV2", 0, {0xFF, 0xFF, 0xFF, 0x7F});
+    ASSERT_TRUE(!b.empty() && !HababIO::readFromMemory(b, r, err) && err.find("canvas size out of range") == 0);
+    return true;
+}
+
 // ---------------------------------------------------------------- animation
 bool Gfx_InterpolationModes() {
     Track t;
@@ -255,6 +393,80 @@ bool Gfx_DocumentEvaluationDoesNotMutate() {
     Scene3D s5 = d.evaluateScene(5);
     ASSERT_TRUE(near(s5.nodes[0].translate.y, 2.0f));
     ASSERT_TRUE(near(d.scene.nodes[0].translate.y, 1.0f));
+    return true;
+}
+
+// Every property that can be animated: set, read, and evaluated from a key.
+bool Gfx_EveryPropertyCanBeAnimated() {
+    auto check = [](Document& d, TargetKind kind, uint32_t id, const std::vector<Prop>& props, const std::function<float(float, Prop)>& read) {
+        float v = 0.11f;
+        for (Prop p : props) {
+            v += 0.03f;
+            float value = p == Prop::Visible ? 1.0f : p == Prop::CamFov ? 40.0f : v, got = -1;
+            if (!d.setProperty(kind, id, p, value) || !d.getProperty(kind, id, p, got) || !near(got, value)) return false;
+            float keyed = p == Prop::Visible ? 0.0f : p == Prop::CamFov ? 60.0f : v + 0.3f;
+            d.timeline.setKey(kind, id, p, 5, keyed, Interp::Linear);
+            if (!near(read(5, p), keyed)) return false;
+        }
+        return true;
+    };
+    Document d = sampleScene();
+    d.type = DocType::Anim3D;
+    uint32_t node = d.scene.nodes[0].id;
+    auto evaluated = [&](TargetKind kind, uint32_t id) {
+        return [&d, kind, id](float frame, Prop p) {
+            Document at = d;
+            at.scene = d.evaluateScene(frame);
+            at.canvas = d.evaluateCanvas(frame);
+            float v = -1;
+            at.getProperty(kind, id, p, v);
+            return v;
+        };
+    };
+    ASSERT_TRUE(check(d, TargetKind::Node, node, {Prop::TX, Prop::TY, Prop::TZ, Prop::RX, Prop::RY, Prop::RZ, Prop::SX, Prop::SY, Prop::SZ, Prop::ColorR,
+                                                  Prop::ColorG, Prop::ColorB, Prop::ColorA, Prop::Opacity, Prop::Visible}, evaluated(TargetKind::Node, node)));
+    ASSERT_TRUE(check(d, TargetKind::Camera, 0, {Prop::CamPX, Prop::CamPY, Prop::CamPZ, Prop::CamTX, Prop::CamTY, Prop::CamTZ, Prop::CamFov}, evaluated(TargetKind::Camera, 0)));
+    Document c;
+    c.type = DocType::Anim2D;
+    c.canvas.layers.push_back(Layer());
+    c.canvas.layers.back().id = 1;
+    Shape shape;
+    shape.id = 7;
+    shape.layerId = 1;
+    c.canvas.shapes.push_back(shape);
+    auto shapeValue = [&](float frame, Prop p) {
+        Document at = c;
+        at.canvas = c.evaluateCanvas(frame);
+        float v = -1;
+        at.getProperty(TargetKind::Shape, 7, p, v);
+        return v;
+    };
+    ASSERT_TRUE(check(c, TargetKind::Shape, 7, {Prop::TX, Prop::TY, Prop::Rotation2D, Prop::SX, Prop::SY, Prop::ColorR, Prop::ColorG, Prop::ColorB, Prop::ColorA, Prop::Opacity,
+                                                Prop::StrokeWidth, Prop::StrokeR, Prop::StrokeG, Prop::StrokeB, Prop::StrokeA}, shapeValue));
+    // Things that are not there, and properties of another kind of thing.
+    float v;
+    ASSERT_TRUE(!d.setProperty(TargetKind::Node, 999, Prop::TX, 1) && !d.getProperty(TargetKind::Node, 999, Prop::TX, v));
+    ASSERT_TRUE(!c.setProperty(TargetKind::Shape, 999, Prop::TX, 1) && !c.getProperty(TargetKind::Shape, 999, Prop::TX, v));
+    ASSERT_TRUE(!d.getProperty(TargetKind::Node, node, Prop::CamFov, v) && !d.getProperty(TargetKind::Camera, 0, Prop::TX, v) && !c.getProperty(TargetKind::Shape, 7, Prop::CamFov, v));
+    return true;
+}
+
+bool Gfx_TimelineTracksAndKeys() {
+    Timeline t;
+    t.setKey(TargetKind::Node, 1, Prop::TX, 10, 1, Interp::Linear);
+    t.setKey(TargetKind::Node, 1, Prop::TY, 10, 2, Interp::Linear);
+    t.setKey(TargetKind::Node, 1, Prop::TX, 30, 3, Interp::Linear);
+    t.setKey(TargetKind::Node, 2, Prop::TX, 20, 4, Interp::Linear);
+    const Timeline& ct = t;
+    ASSERT_TRUE(ct.find(TargetKind::Node, 1, Prop::TX) && !ct.find(TargetKind::Node, 1, Prop::TZ));
+    ASSERT_TRUE(t.keyFrames(TargetKind::Node, 1) == std::vector<float>({10, 30}));
+    ASSERT_TRUE(t.allKeyFrames() == std::vector<float>({10, 20, 30}));
+    ASSERT_EQ(2, t.removeKeysAt(TargetKind::Node, 1, 10));
+    ASSERT_EQ(0, t.removeKeysAt(TargetKind::Node, 1, 10));
+    ASSERT_TRUE(!ct.find(TargetKind::Node, 1, Prop::TY));  // its last key is gone
+    ASSERT_TRUE(t.removeKey(TargetKind::Node, 1, Prop::TX, 30) && !t.removeKey(TargetKind::Node, 1, Prop::TX, 30));
+    t.removeTarget(TargetKind::Node, 2);
+    ASSERT_TRUE(t.tracks.empty() && t.allKeyFrames().empty());
     return true;
 }
 
@@ -789,6 +1001,10 @@ struct GraphicsTestRegistrar {
         add_test_case("Gfx_SculptCopyOnWriteProtectsSnapshots", Gfx_SculptCopyOnWriteProtectsSnapshots);
         add_test_case("Gfx_InterpolationModes", Gfx_InterpolationModes);
         add_test_case("Gfx_DocumentEvaluationDoesNotMutate", Gfx_DocumentEvaluationDoesNotMutate);
+        add_test_case("Gfx_SculptBrushesDoWhatTheirNamesSay", Gfx_SculptBrushesDoWhatTheirNamesSay);
+        add_test_case("Gfx_EveryPropertyCanBeAnimated", Gfx_EveryPropertyCanBeAnimated);
+        add_test_case("Gfx_TimelineTracksAndKeys", Gfx_TimelineTracksAndKeys);
+        add_test_case("Gfx_HababValidation", Gfx_HababValidation);
         add_test_case("Gfx_KeyTransformKeysAllChannels", Gfx_KeyTransformKeysAllChannels);
         add_test_case("Gfx_HababRoundTrip3D", Gfx_HababRoundTrip3D);
         add_test_case("Gfx_HababRoundTrip2D", Gfx_HababRoundTrip2D);

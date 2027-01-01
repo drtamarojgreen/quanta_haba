@@ -12,6 +12,7 @@
 #include <vector>
 
 namespace haba {
+struct TissDbOptions;
 namespace ui {
 
 // Implemented by the main window.
@@ -21,6 +22,7 @@ public:
     virtual Window* mainWindow() = 0;
     virtual void log(const std::string& message) = 0;
     virtual void documentStateChanged() = 0;  // title / dirty indicator
+    virtual bool installPageStore() { return false; }  // asks the user to install TissDB; false: not now
 };
 
 // ------------------------------------------------------------------ timeline
@@ -235,6 +237,8 @@ private:
 
 // ------------------------------------------------------------------ dialogs
 std::optional<std::string> askNewDocumentKind(Window* owner, const std::string& initial);  // "presentation", "2d", ...
+// Asks where to install TissDB from (the repository or a folder) and does it. False: not installed.
+bool showInstallTissDbDialog(Window* owner, const TissDbOptions& options);
 void showSettingsDialog(Window* owner, const std::string& theme, const std::string& language,
                         std::function<void(const std::string&, const std::string&)> apply);
 void showRenderImageDialog(Window* owner, Session& s);

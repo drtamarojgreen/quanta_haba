@@ -1,0 +1,213 @@
+{
+ "date": "2027-01-01",
+ "runs": 5,
+ "system": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.60GHz",
+  "cpus": 16,
+  "os": "Linux-6.18.44-fc-v5701-x86_64-with-glibc2.39"
+ },
+ "document": {
+  "bytes": 3900286,
+  "words": 628278,
+  "lines": 19350,
+  "matches": 2716
+ },
+ "editors": {
+  "haba": {
+   "title": "Haba context editor",
+   "version": "this repository"
+  },
+  "writer": {
+   "title": "LibreOffice Writer",
+   "version": "26.2.5.2"
+  },
+  "gnome": {
+   "title": "GNOME Text Editor",
+   "version": "46.3"
+  }
+ },
+ "results": {
+  "haba": {
+   "runs": 5,
+   "stopped": null,
+   "visible": 129.7,
+   "visible_range": [
+    126.2,
+    134.3
+   ],
+   "loaded": 314.2,
+   "loaded_range": [
+    309.2,
+    327.7
+   ],
+   "typing": {
+    "median": 4.9,
+    "p95": 5.5,
+    "max": 6.5
+   },
+   "newline": 16.6,
+   "newline_range": [
+    15.9,
+    18.5
+   ],
+   "paste": 14.7,
+   "paste_range": [
+    14.4,
+    15.0
+   ],
+   "undo_paste": 18.0,
+   "undo_paste_range": [
+    15.8,
+    18.9
+   ],
+   "replace": 916.9,
+   "replace_range": [
+    898.0,
+    929.0
+   ],
+   "undo_replace": 1142.9,
+   "undo_replace_range": [
+    1125.6,
+    1145.5
+   ],
+   "save": 446.6,
+   "save_range": [
+    444.9,
+    456.4
+   ],
+   "memory": 39.8,
+   "memory_range": [
+    39.7,
+    39.9
+   ],
+   "memory_after": 39.3,
+   "memory_after_range": [
+    37.8,
+    41.5
+   ]
+  },
+  "writer": {
+   "runs": 5,
+   "stopped": null,
+   "visible": 4482.1,
+   "visible_range": [
+    4455.8,
+    4491.8
+   ],
+   "loaded": 20688.5,
+   "loaded_range": [
+    20544.4,
+    20873.6
+   ],
+   "typing": {
+    "median": 3.6,
+    "p95": 17.8,
+    "max": 44.2
+   },
+   "newline": 361.5,
+   "newline_range": [
+    352.0,
+    363.3
+   ],
+   "paste": 1139.8,
+   "paste_range": [
+    1136.9,
+    1144.3
+   ],
+   "undo_paste": 443.4,
+   "undo_paste_range": [
+    434.7,
+    445.1
+   ],
+   "replace": 4502.8,
+   "replace_range": [
+    4460.6,
+    4566.2
+   ],
+   "undo_replace": 8250.9,
+   "undo_replace_range": [
+    8163.8,
+    8268.2
+   ],
+   "save": 496.8,
+   "save_range": [
+    494.7,
+    504.4
+   ],
+   "memory": 312.9,
+   "memory_range": [
+    312.8,
+    312.9
+   ],
+   "memory_after": 362.0,
+   "memory_after_range": [
+    361.5,
+    363.5
+   ],
+   "pages": 999,
+   "pages_range": [
+    999,
+    999
+   ]
+  },
+  "gnome": {
+   "runs": 5,
+   "stopped": null,
+   "visible": 2099.1,
+   "visible_range": [
+    2087.0,
+    2103.0
+   ],
+   "loaded": 6127.0,
+   "loaded_range": [
+    6106.2,
+    6295.4
+   ],
+   "typing": {
+    "median": 6.2,
+    "p95": 22.7,
+    "max": 25.0
+   },
+   "newline": 31.3,
+   "newline_range": [
+    24.9,
+    35.4
+   ],
+   "paste": 25.2,
+   "paste_range": [
+    25.0,
+    25.5
+   ],
+   "undo_paste": 219.7,
+   "undo_paste_range": [
+    209.6,
+    230.3
+   ],
+   "replace": 1529.7,
+   "replace_range": [
+    1495.9,
+    1533.9
+   ],
+   "undo_replace": 3965.3,
+   "undo_replace_range": [
+    3939.7,
+    3983.8
+   ],
+   "save": 160.1,
+   "save_range": [
+    138.3,
+    180.9
+   ],
+   "memory": 242.2,
+   "memory_range": [
+    242.0,
+    243.0
+   ],
+   "memory_after": 445.3,
+   "memory_after_range": [
+    444.5,
+    448.3
+   ]
+  }
+ }
+}

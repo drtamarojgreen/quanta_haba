@@ -190,7 +190,7 @@ def main():
     args = ap.parse_args()
     build = os.path.abspath(args.build)
     lib = os.path.join(build, "libhabagfx.so")
-    env = dict(os.environ, HABAGFX_LIB=lib)
+    env = dict(os.environ, HABAGFX_LIB=lib, QUANTA_HABA_TISSDB="unused")  # set: the editor does not offer to install TissDB
     for f in ("gui_editor", "editor_bench", "habab-tool", "libhabagfx.so"):
         if not os.path.exists(os.path.join(build, f)):
             sys.exit(f"{build}/{f} missing (cmake --build {build} --target gui_editor editor_bench habab-tool habagfx)")

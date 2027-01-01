@@ -2,11 +2,12 @@
 
 QuantaHaba 🌱
 
-QuantaHaba is a Velo-integrated, LLM-powered design editor that blends structured authoring with practical developer tooling. It edits structured presentations (`.haba`) and 2D, 3D and animation documents (`.habab`).
+QuantaHaba is a Velo-integrated, LLM-powered design editor that blends structured authoring with practical developer tooling. It edits structured presentations (`.haba`), large text documents, and 2D, 3D and animation documents (`.habab`). What is new: [CHANGELOG.md](CHANGELOG.md).
 
 This repository ships:
 - **The Haba Editor in C++:** the default editor, native on Windows, Linux and macOS.
-- **A Python/Tk editor** with the same features.
+- **A Python/Tk editor** with the same features, except the context editor.
+- **The context editor** (C++ editor): large text documents edited as a graph of pages stored in TissDB.
 - **`habagfx`:** a multithreaded C++ graphics engine shared by both editors.
 - **C++ command-line tools:** parser, converter and `habab-tool`.
 - **Test suites** across C++, Python, and SDD-style flows (Sorrel: Standardizing of Resilient and Reliable Equipment Learning).
@@ -40,7 +41,7 @@ on the right, and the script layer below.
 ## Installation
 
 The installers work from a source checkout. By default they build and install the **C++ Haba Editor**
-(`haba-editor`) with the `habab-tool` / `haba-converter` command-line tools, and register `.haba` / `.habab` files
+(`haba-editor`) with the `habab-tool` / `haba-converter` command-line tools, and register `.haba` / `.habad` / `.habab` files
 with the desktop. The Python/Tk editor is optional (`--with-python` / `-WithPython`). Re-running an installer
 upgrades in place.
 
@@ -50,6 +51,7 @@ command line tools). No Wine or third-party GUI library is involved.
 
 ```bash
 scripts/install.sh                 # per user: ~/.local/bin/haba-editor, habab-tool, haba-converter
+scripts/install.sh --with-tissdb   # also build TissDB for the context editor now (otherwise the editor asks)
 scripts/install.sh --with-python   # also install the Python editor as haba-editor-py (needs Python 3.8+ with Tk)
 sudo scripts/install.sh --system   # system-wide under /usr/local
 scripts/install.sh --install-deps  # also offer to install missing packages (apt/dnf/pacman/zypper/pkg/brew)
@@ -74,7 +76,7 @@ scripts\install.cmd -Uninstall
 
 This installs the C++ Haba Editor (`gui_editor.exe`), `habab-tool.exe` and `haba-converter.exe`. With `-WithPython`
 it also installs the Python editor (needs Python 3.8+ with Tk). It adds Start-menu shortcuts and per-user `.haba` /
-`.habab` associations. The binaries come from `src\c\build-win` (`make build-win`), or are built with CMake
+`.habad` / `.habab` associations. The binaries come from `src\c\build-win` (`make build-win`), or are built with CMake
 (Visual Studio or MinGW-w64) when none are found. See `Get-Help scripts\install.ps1` for all options (`-Prefix`,
 `-BuildDir`, `-WithPython`, `-DryRun`, ...).
 
@@ -84,11 +86,12 @@ The Haba editor now also authors graphics. **File ▸ New…** asks which kind o
 
 | Choice | Saved as | Workspace |
 |--------|----------|-----------|
-| Presentation | `.haba` (text) | The original presentation editor (also available via **View ▸ Presentation Editor**) |
+| Presentation | `.haba` (text) or `.habad` (binary) | The original presentation editor (also available via **View ▸ Presentation Editor**) |
 | 2D Graphics | `.habab` (binary) | Vector drawing: layers, rectangles, ellipses, lines, freehand pen, polygons |
 | 3D Model | `.habab` | Modeling, sculpting (Draw, Inflate, Smooth, Flatten, Pinch, Grab, Crease) and rendering |
 | 2D Animation | `.habab` | Keyframed 2D animation with onion skinning |
 | 3D Animation | `.habab` | Keyframed 3D animation with ray-traced frame export |
+| Large Text Document | `.habad` (binary) or `.txt` | The [context editor](#context-editor-large-text-documents) (C++ editor only) |
 
 ![2D animation workspace: three selected shapes at frame 30 with onion skins, the side panels and the timeline](docs/images/editor_2d_animation.png)
 
@@ -111,7 +114,7 @@ src/c/build/habab-tool export-obj demo.habab demo.obj
 ### Selecting, right-click menus and the location readout
 
 To regenerate the screenshots in this README from a build, run `scripts/capture_screenshots.sh src/c/build` (needs an
-X display, `xdotool` and ImageMagick).
+X display, `xdotool` and ImageMagick; the pictures of the context editor also need TissDB).
 
 The C++ editor (on all platforms) and the Python editor behave the same way:
 
@@ -134,9 +137,9 @@ The C++ editor (on all platforms) and the Python editor behave the same way:
 
 ### C++ editor (Windows, Linux, macOS)
 
-The C++ GUI editor is the default editor. It has the same features as the Python editor:
+The C++ GUI editor is the default editor. It has the features of the Python editor, and the context editor:
 
-- **File ▸ New…** prompt for the five document kinds, with the presentation editor and the graphics editors as switchable workspaces.
+- **File ▸ New…** prompt for the six document kinds, with the presentation editor, the context editor and the graphics editors as switchable workspaces.
 - **Graphics:** 3D modeling, sculpting and animation, 2D drawing and animation, a timeline with onion skins, ray-traced rendering and OBJ import/export.
 - **Settings:** live colour themes and languages.
 - **Existing tools kept:** the live WYSIWYG preview, symbol/TODO panels, model demo, External Models profiles, macros, Find, HTML export and the Git tools.
@@ -154,7 +157,7 @@ There are two front ends over one toolkit-independent core (`src/c/app/`: settin
 
 ```bash
 make build-cpp && src/c/build/gui_editor demo.haba   # Linux/macOS: the native editor
-make build-win    # cross-compile gui_editor.exe, habab-tool.exe, libhabagfx.dll with MinGW-w64
+make build-win    # cross-compile gui_editor.exe, habab-tool.exe, libhabagfx.dll (and tissdb.exe) with MinGW-w64
 make test-win     # run the Windows test binaries under Wine (testing only; the Linux editor does not use Wine)
 ```
 
@@ -179,7 +182,7 @@ All editors can be driven from the keyboard:
 
 **Help ▸ Help Contents… (F1)** opens a help window in every editor. It has a topic list, a search field (it finds
 topics containing every word you type) and the topic text. The topics cover getting started, the presentation
-editor, 3D modeling and sculpting, 2D drawing, selection and item menus, animation, rendering and export, keyboard
+editor, the context editor, 3D modeling and sculpting, 2D drawing, selection and item menus, animation, rendering and export, keyboard
 shortcuts, the LLM assistant and Git, and themes and languages. **Help ▸ Keyboard Shortcuts** opens the window at the
 shortcut list, and **Graphics Guide** opens it at 3D modeling. The window stays open while you work; pressing F1 again
 brings it back.
@@ -188,6 +191,77 @@ The help follows the interface language. Its text lives in `src/p/help/<code>.js
 installed next to the translation catalogs. Each file holds a list of topics (`id`, `title`, `body`; body lines starting
 with `## ` are subheadings). Topics missing from a translation are shown in English. Every language must keep the
 same topic ids in the same order; the app, BDD, SDD and Python tests check this.
+
+### Context editor: large text documents
+
+![The context editor in the middle of a 10 MB document, with the page graph on the right](docs/images/editor_context.png)
+
+**File ▸ Open in Context Editor… (Ctrl+Shift+O)**, **View ▸ Context Editor** or `haba-editor --context notes.txt` edits
+text of any size. It is part of the C++ editor on Windows, Linux and macOS.
+
+- **Pages as a graph:** the document is stored page by page in [TissDB](https://github.com/drtamarojgreen/quanta_tissu).
+  Only the current page and its nearest neighbours are in the editor's memory.
+- **Graph panel:** the panel on the right scrolls through all pages. The nearer a page is, the larger its preview. Selecting a
+  page loads it and its neighbours from TissDB.
+- **Find and replace** (Ctrl+F, Ctrl+H) over the whole document, with the matching pages marked in the graph. *Replace All* is
+  one undo step.
+- **Spelling** with Hunspell (on Windows with the system's spelling checker), for the pages in memory only: right-click for suggestions, F7 for the next misspelling.
+- **Insert and overwrite:** the Insert key or the button in the status bar switches; when overwriting, the cursor is a block.
+- **Crash safe:** edits reach TissDB half a second after you stop typing and are restored when the file is opened again. The file
+  itself changes only when you save.
+
+#### Fonts and styles
+
+The toolbar sets font, size, bold, italics and underline for the selected text, or for what you type next. `.habad` files keep them, text files cannot
+([format](docs/habad_format.md)). *Save As* writes `.habad` for presentations too.
+
+![A formatted document: the title is selected, and the toolbar shows its font, size and bold](docs/images/editor_styles.png)
+
+| Fonts: type to find one | Dictionaries: starred ones are listed first |
+|---|---|
+| ![The list of installed fonts, with DejaVu Serif found by typing](docs/images/editor_fonts.png) | ![The list of spelling dictionaries with four favorites at the top](docs/images/editor_dictionaries.png) |
+
+#### Compared with other editors
+
+**Editing a thousand pages.** The same edits, made in the middle of a text of 999 pages in LibreOffice Writer (3.9 MB, 628,000 words):
+
+| | Context editor | LibreOffice Writer | GNOME Text Editor |
+|---|---:|---:|---:|
+| Open, until loaded and idle | **0.3 s** | 20.7 s | 6.1 s |
+| Type: key to screen, median (95%) | 5 ms (**6 ms**) | **4 ms** (18 ms) | 6 ms (23 ms) |
+| Start a new line | **17 ms** | 362 ms | 31 ms |
+| Paste a page of text | **15 ms** | 1.1 s | 25 ms |
+| Undo the paste | **18 ms** | 443 ms | 220 ms |
+| Replace a word everywhere (2,716 matches) | **0.9 s** | 4.5 s | 1.5 s |
+| Undo the replacement | **1.1 s** | 8.3 s | 4.0 s |
+| Save | 0.4 s | 0.5 s | **0.2 s** |
+| Memory after all edits | **39 MB** | 362 MB | 445 MB |
+
+Medians of 5 runs on Linux; the best value is bold. Times count until the program has finished reacting. Writer does more: it lays out real pages, and checks
+the spelling of the whole document while it opens. GNOME Text Editor marked no misspellings in a text of this size. The context editor checks the pages you are on.
+[How it was measured](docs/large_document_comparison.md#editing-a-thousand-pages).
+
+**Ten megabytes**, also with GNU Emacs:
+
+| 10 MB document (2900 pages) | Context editor | LibreOffice Writer | GNOME Text Editor | GNU Emacs |
+|---|---:|---:|---:|---:|
+| First page on screen | 0.12 s | 4.8 s | 2.3 s | 0.5 s |
+| Typing at the start, median (95%) | 5 ms (5 ms) | 8 ms (27 ms) | 7 ms (28 ms) | 7 ms (62 ms) |
+| Replace all, 6694 matches | 2.1 s | 11.2 s | 4.5 s | 0.6 s |
+| Save | 0.8 s | 0.5 s | 0.5 s | 0.2 s |
+| Memory | 48 MB (16 of it TissDB) | 406 MB | 263 MB | 116 MB |
+
+Other sizes, and how it was measured: [`docs/large_document_comparison.md`](docs/large_document_comparison.md).
+
+#### Installing TissDB
+
+If TissDB is missing, the editor asks at start-up whether to install it from the repository on GitHub or from a local
+folder (this needs `make` and `g++`, and `git` for GitHub).
+
+![The question at start-up: install TissDB from the repository or from a local folder](docs/images/editor_install_tissdb.png)
+
+On Windows `make build-win` builds it with the editor. A separate
+[patch for TissDB](docs/tissdb_patch.md) fixes bugs in its log, indexes and `LIKE`; the editor works with and without it. Design and limits: [`docs/context_editor.md`](docs/context_editor.md).
 
 ### Performance: C++ vs Python editor
 
@@ -235,6 +309,8 @@ specification and the controls.
   - the C++ Haba Editor (Win32 on Windows; its own toolkit on X11 and Cocoa elsewhere);
   - the Python/Tkinter editor.
 - 2D drawing, 3D modeling and sculpting, keyframe animation and ray-traced rendering in the binary `.habab` format.
+- Large text documents with fonts and styles, spelling, and find and replace in the context editor (C++ editor), saved as text or in
+  the binary `.habad` format.
 - Symbol outline and TODO explorer side panels.
 - HTML export pipeline for parsed Haba content.
 - Live colour themes and five interface languages. Menus are fully keyboard accessible (F10, Alt+letter, and Tab
@@ -346,7 +422,7 @@ The Run Script tests use Node.js (or Bun or Deno) when one is installed, and are
 make coverage     # C++ unit, BDD, SDD and Python suites, instrumented: build/coverage/summary.md + HTML reports
 ```
 
-Current figures: the C++ unit tests cover 90.5% of lines (up from 64.7%) and 87.6% of functions; all suites
+Current figures: the C++ unit tests cover 90.7% of lines and 88.5% of functions; all suites
 together cover 91.3%. The Python tests cover 59.5% of statements. Per-suite and per-area tables, a before/after
 comparison and the remaining gaps are in [`docs/test_coverage.md`](docs/test_coverage.md). The first run installs `coverage`, `gcovr` and the Python editor's
 dependencies into `build/coverage/venv`.
@@ -387,6 +463,6 @@ If design tools are usually a canvas, QuantaHaba aims to be a habitat: alive, ad
 
 1. Install the editor: `scripts/install.sh` on Linux/macOS, or `scripts\install.cmd` on Windows. Add
    `--with-python` / `-WithPython` for the Python editor.
-2. Start it with `haba-editor demo.haba` (or from the menu). Use **File ▸ New…** to create a presentation, 2D, 3D or
-   animation document.
+2. Start it with `haba-editor demo.haba` (or from the menu). Use **File ▸ New…** to create a presentation, 2D, 3D,
+   animation or large text document.
 3. Run the tests: `make test-cpp` and `make test-p`.

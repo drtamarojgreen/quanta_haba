@@ -10,6 +10,8 @@
 #include "ConfigManager.h"
 #include "EditorApp.h"
 #include "fake_http.h"
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -1140,6 +1142,764 @@ bool Ui_EditorAppRenderExportAndTimeline() {
     return true;
 }
 
+// ------------------------------------------------------------------ the graphics editors' panels, menus and keys
+// Chooses the n-th enabled item (from 0) of the open popup menu with the keyboard and runs what it posted.
+// `reply` answers the dialog that opens.
+void chooseItem(Window& w, int n, std::function<void()> reply = nullptr) {
+    w.paintNow();
+    for (int i = 0; i <= n; ++i) w.onKey(KeyDown, Mods());
+    w.onKey(KeyReturn, Mods());
+    NullPlatform& np = platform();
+    np.script = {[] {}};  // the loop runs one event, then what was posted
+    if (reply) np.script.push_back(std::move(reply));
+    Application::instance().step(0);
+    Application::instance().resume();
+}
+void rightClick(Window& w, int x, int y) {
+    w.onMouseDown(MouseButton::Right, x, y, Mods(), 1);
+    w.onMouseUp(MouseButton::Right, x, y, Mods());
+}
+void drag(Window& w, int x0, int y0, int x1, int y1) {
+    w.onMouseDown(MouseButton::Left, x0, y0, Mods(), 1);
+    w.onMouseMove((x0 + x1) / 2, (y0 + y1) / 2, Mods(), true);
+    w.paintNow();  // with the tool's preview
+    w.onMouseMove(x1, y1, Mods(), true);
+    w.paintNow();
+    w.onMouseUp(MouseButton::Left, x1, y1, Mods());
+}
+// The field whose label is `text`, in a panel that places every label beside its field.
+LineEdit* fieldBeside(Window& w, const std::string& text, int nth = 0) {
+    for (Label* l : widgetsOf<Label>(&w)) {
+        if (l->text() != text) continue;
+        Rect g = l->globalRect();
+        std::vector<LineEdit*> row;
+        for (LineEdit* e : widgetsOf<LineEdit>(&w))
+            if (std::abs(e->globalRect().y - g.y) < 14 && e->globalRect().x > g.x) row.push_back(e);
+        std::sort(row.begin(), row.end(), [](LineEdit* a, LineEdit* b) { return a->globalRect().x < b->globalRect().x; });
+        if (nth < static_cast<int>(row.size())) return row[static_cast<size_t>(nth)];
+    }
+    return nullptr;
+}
+bool enterField(Window& w, const std::string& label, const std::string& value, int nth = 0) {
+    LineEdit* e = fieldBeside(w, label, nth);
+    if (!e || !e->onCommit) return false;
+    e->setText(value);
+    e->onCommit();
+    return true;
+}
+std::function<void()> colour(const std::string& hex) {  // answers the colour dialog
+    return [hex] {
+        LineEdit* e = widgetsOf<LineEdit>(topWindow()).front();
+        e->setText(hex);
+        e->onChange();
+        pressButton(topWindow(), "OK");
+    };
+}
+bool close(float a, float b, float eps = 0.02f) { return std::fabs(a - b) <= eps; }
+
+bool Ui_Editor2DToolsPanelsMenusAndKeys() {
+    platform();
+    Window w("2d", 1300, 900);
+    FakeHost host;
+    host.w = &w;
+    auto* v = new Editor2DView(w.root(), std::unique_ptr<Session>(Session::createNew(HG_DOC_ANIM2D)), host);
+    v->setGeometry(0, 0, 1300, 900);
+    w.show();
+    w.paintNow();
+    Canvas2DEditor& c = v->controller();
+    HgDoc* doc = v->session().doc();
+    Canvas* view = nullptr;
+    for (Widget* ch : v->children()) if (auto* cv = dynamic_cast<Canvas*>(ch)) if (cv->focusable) view = cv;
+    ASSERT_TRUE(view != nullptr);
+    Rect g = view->globalRect();
+    int cx = g.x + g.w / 2, cy = g.y + g.h / 2, before = hg2_shape_count(doc);
+    auto newest = [&] { return hg2_shape_id_at(doc, hg2_shape_count(doc) - 1); };
+    auto kindOf = [&](int id) { int info[3] = {-1}; hg2_shape_get_info(doc, id, info); return info[0]; };
+    auto style = [&](int id) { std::array<float, 10> st{}; hg2_shape_get_style(doc, id, st.data()); return st; };
+
+    // Every tool draws its shape, with a preview on the way.
+    struct { const char* tool; int type; } tools[] = {{"Rectangle", HG_SHAPE_RECT}, {"Ellipse", HG_SHAPE_ELLIPSE}, {"Line", HG_SHAPE_LINE}, {"Pen", -1}};
+    for (auto& t : tools) {
+        ASSERT_TRUE(pressButton(&w, t.tool));
+        drag(w, cx - 80, cy - 50, cx + 60, cy + 40);
+        ASSERT_EQ(++before, hg2_shape_count(doc));
+        if (t.type >= 0) ASSERT_EQ(t.type, kindOf(newest()));
+    }
+    ASSERT_TRUE(pressButton(&w, "Polygon"));
+    for (auto p : {std::make_pair(-60, -60), std::make_pair(60, -60), std::make_pair(0, 60)}) {
+        click(w, cx + p.first, cy + p.second);
+        w.onMouseMove(cx + p.first + 9, cy + p.second + 9, Mods(), false);  // the rubber band to the next corner
+        w.paintNow();
+    }
+    w.onKey(KeyReturn, Mods());
+    ASSERT_EQ(++before, hg2_shape_count(doc));
+    click(w, cx, cy);
+    w.onKey(KeyEscape, Mods());  // given up: nothing is added
+    ASSERT_EQ(before, hg2_shape_count(doc));
+
+    // Style of the selected shape: colours, no fill, no stroke, width, opacity.
+    int id = hg2_shape_id_at(doc, 0);
+    c.select(id);
+    v->refreshPanels();
+    std::vector<Button*> swatches;
+    for (Button* b : widgetsOf<Button>(&w)) if (b->kind() == Button::Swatch) swatches.push_back(b);
+    ASSERT_TRUE(swatches.size() >= 3);
+    ASSERT_TRUE(withDialogs({colour("#ff0000")}, [&] { swatches[0]->onClick(); }));
+    ASSERT_TRUE(withDialogs({colour("#0000ff")}, [&] { swatches[1]->onClick(); }));
+    ASSERT_TRUE(close(style(id)[0], 1) && close(style(id)[2], 0) && close(style(id)[6], 1));
+    ASSERT_TRUE(withDialogs({[] { pressButton(topWindow(), "Cancel"); }}, [&] { swatches[0]->onClick(); }));
+    ASSERT_TRUE(close(style(id)[0], 1));
+    std::vector<Button*> none;
+    for (Button* b : widgetsOf<Button>(&w)) if (b->text() == "none") none.push_back(b);
+    ASSERT_EQ(size_t(2), none.size());
+    none[0]->setChecked(true);
+    none[0]->onClick();
+    ASSERT_TRUE(close(style(id)[3], 0));
+    Slider* opacity = widgetsOf<Slider>(&w).front();
+    opacity->setValue(40);
+    opacity->onChange(40, false);  // still dragging: not applied yet
+    ASSERT_TRUE(close(style(id)[9], 1));
+    opacity->onChange(40, true);
+    ASSERT_TRUE(close(style(id)[9], 0.4f));
+
+    // The shape's fields; the canvas.
+    for (auto& f : std::vector<std::pair<std::string, std::string>>{{"Offset X", "25"}, {"Offset Y", "-5"}, {"Scale X", "2"}}) ASSERT_TRUE(enterField(w, f.first, f.second));
+    float xf[5];
+    hg2_shape_eval_transform(doc, id, v->session().frame, xf);
+    ASSERT_TRUE(close(xf[0], 25) && close(xf[1], -5) && close(xf[3], 2));
+    ASSERT_TRUE(enterField(w, "Offset X", "not a number"));  // ignored
+    hg2_shape_eval_transform(doc, id, v->session().frame, xf);
+    ASSERT_TRUE(close(xf[0], 25));
+    std::vector<LineEdit*> size;
+    float canvas[6];
+    hg2_canvas_get(doc, canvas);
+    for (LineEdit* e : widgetsOf<LineEdit>(&w)) if (e->text() == std::to_string(int(canvas[0])) || e->text() == std::to_string(int(canvas[1]))) size.push_back(e);
+    ASSERT_EQ(size_t(2), size.size());
+    size[0]->setText("640");
+    size[1]->setText("480");
+    ASSERT_TRUE(pressButton(&w, "Apply"));
+    ASSERT_TRUE(withDialogs({colour("#00ff00")}, [&] { swatches[2]->onClick(); }));
+    hg2_canvas_get(doc, canvas);
+    ASSERT_TRUE(canvas[0] == 640 && canvas[1] == 480 && close(canvas[3], 1) && close(canvas[2], 0));
+
+    // Keys: arrows nudge, with Shift further; Ctrl+D and Ctrl+A.
+    pressButton(&w, "Select");
+    c.select(id);
+    w.setFocusWidget(view);
+    std::array<float, 5> t0 = c.displayedTransform();
+    Mods shift;
+    shift.shift = true;
+    w.onKey(KeyRight, Mods());
+    w.onKey(KeyDown, shift);
+    std::array<float, 5> t1 = c.displayedTransform();
+    ASSERT_TRUE(t1[0] > t0[0] && t1[1] - t0[1] > 5 * (t1[0] - t0[0]));
+    w.onKey(KeyLeft, Mods());
+    w.onKey(KeyUp, shift);
+    ASSERT_TRUE(close(c.displayedTransform()[0], t0[0]) && close(c.displayedTransform()[1], t0[1]));
+    w.onKey('D', ctrl());
+    ASSERT_EQ(++before, hg2_shape_count(doc));
+    w.onKey('A', ctrl());
+    ASSERT_EQ(size_t(before), c.selection().size());
+
+    // The menu of a shape: duplicate, delete, raise, lower, colours, keys, all, none.
+    pressButton(&w, "Fit");
+    auto open = [&](int shape) {
+        c.select(shape);
+        float b[4];
+        hg2_shape_bounds(doc, v->session().frame, shape, b);
+        auto p = c.toScreen((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+        rightClick(w, g.x + int(p.first), g.y + int(p.second));
+        return w.popup() != nullptr;
+    };
+    ASSERT_TRUE(open(id));
+    chooseItem(w, 0);
+    ASSERT_EQ(++before, hg2_shape_count(doc));
+    ASSERT_TRUE(open(newest()));
+    chooseItem(w, 1);
+    ASSERT_EQ(--before, hg2_shape_count(doc));
+    ASSERT_TRUE(open(newest()));
+    int shape = c.selected, was = 0, at = 0;
+    auto index = [&] { for (at = 0; hg2_shape_id_at(doc, at) != shape; ++at) {} return at; };
+    was = index();
+    ASSERT_TRUE(was > 0);
+    chooseItem(w, 3);  // Lower
+    ASSERT_EQ(was - 1, index());
+    c.select(shape);  // another one is under the cursor now
+    ASSERT_TRUE(pressButton(&w, "Raise"));
+    ASSERT_EQ(was, index());
+    ASSERT_TRUE(open(shape) && c.selected == shape);
+    chooseItem(w, 2);  // Raise, unless it is on top already
+    ASSERT_EQ(std::min(was + 1, hg2_shape_count(doc) - 1), index());
+    ASSERT_TRUE(open(newest()));
+    int coloured = c.selected;
+    chooseItem(w, 4, colour("#ffff00"));
+    ASSERT_TRUE(close(style(coloured)[0], 1) && close(style(coloured)[1], 1) && close(style(coloured)[2], 0));
+    ASSERT_TRUE(open(coloured));
+    chooseItem(w, 6);  // Key Selection
+    float frames[8];
+    ASSERT_TRUE(hg_key_frames(doc, HG_TARGET_SHAPE, coloured, frames, 8) > 0);
+    w.paintNow();  // the timeline draws the key
+    ASSERT_TRUE(open(coloured));
+    chooseItem(w, 7);  // Delete Keys Here
+    ASSERT_EQ(0, hg_key_frames(doc, HG_TARGET_SHAPE, coloured, frames, 8));
+    ASSERT_TRUE(open(coloured));
+    chooseItem(w, 8);
+    ASSERT_EQ(size_t(before), c.selection().size());
+    ASSERT_TRUE(open(coloured));
+    chooseItem(w, 9);
+    ASSERT_EQ(0, c.selected);
+    // The menu of the empty canvas: select all, fit, actual size, background.
+    rightClick(w, g.x + 3, g.y + 3);
+    ASSERT_TRUE(w.popup() != nullptr);
+    chooseItem(w, 2);
+    ASSERT_TRUE(close(c.zoom, 1));
+    c.select(0);
+    rightClick(w, g.x + 3, g.y + 3);
+    chooseItem(w, 3, colour("#123456"));
+    hg2_canvas_get(doc, canvas);
+    ASSERT_TRUE(close(canvas[2], 0x12 / 255.0f) && close(canvas[4], 0x56 / 255.0f));
+
+    // Layers: by buttons, by the list, by its menu.
+    int layers = hg2_layer_count(doc);
+    ASSERT_TRUE(pressButton(&w, "+"));
+    ASSERT_EQ(layers + 1, hg2_layer_count(doc));
+    ListBox* list = widgetsOf<ListBox>(&w).front();
+    ASSERT_EQ(size_t(layers + 1), list->items().size());
+    list->onSelect(1);
+    ASSERT_TRUE(c.activeLayer == hg2_layer_id_at(doc, layers - 1));
+    list->onSelect(0);
+    Rect lg = list->globalRect();
+    int rowY = lg.y + 2 + list->rowHeight() / 2;
+    rightClick(w, lg.x + 20, rowY);
+    ASSERT_TRUE(w.popup() != nullptr);
+    chooseItem(w, 0, [] { widgetsOf<LineEdit>(topWindow()).front()->setText("Sky"); pressButton(topWindow(), "OK"); });
+    ASSERT_EQ(std::string("Sky"), c.layerName(c.activeLayer));
+    float props[3];
+    rightClick(w, lg.x + 20, rowY);
+    chooseItem(w, 1);  // Show/Hide
+    rightClick(w, lg.x + 20, rowY);
+    chooseItem(w, 2);  // Lock
+    hg2_layer_get_props(doc, c.activeLayer, props);
+    ASSERT_TRUE(props[0] == 0 && props[1] == 1);
+    rightClick(w, lg.x + 20, rowY);
+    chooseItem(w, 3);  // Add Layer
+    ASSERT_EQ(layers + 2, hg2_layer_count(doc));
+    std::vector<std::string> seen;
+    ASSERT_TRUE(withDialogs({answer(seen, "No")}, [&] { pressButton(&w, "\xE2\x88\x92"); }));
+    ASSERT_EQ(layers + 2, hg2_layer_count(doc));
+    while (hg2_layer_count(doc) > 1) ASSERT_TRUE(withDialogs({answer(seen, "Yes")}, [&] { pressButton(&w, "\xE2\x88\x92"); }));
+    ASSERT_TRUE(withDialogs({answer(seen, "Yes"), answer(seen, "OK")}, [&] { pressButton(&w, "\xE2\x88\x92"); }));  // the last one stays
+    ASSERT_EQ(1, hg2_layer_count(doc));
+
+    // Onion skin and zoom.
+    auto* tl = widgetsOf<TimelineView>(&w).front();
+    std::vector<LineEdit*> onion;
+    for (LineEdit* e : widgetsOf<LineEdit>(&w)) if (e->text() == "1") for (Widget* p = e; p; p = p->parent()) if (p == tl) onion.push_back(e);
+    ASSERT_EQ(size_t(2), onion.size());
+    onion[0]->setText("3");
+    onion[1]->setText("99");  // at most 8
+    onion[1]->onCommit();
+    ASSERT_TRUE(c.onionBefore == 3 && c.onionAfter == 8 && onion[1]->text() == "8");
+    w.onWheel(1, cx, cy, Mods());
+    w.paintNow();
+    return true;
+}
+
+bool Ui_Editor3DToolsPanelsMenusAndKeys() {
+    platform();
+    Window w("3d", 1300, 1400);
+    FakeHost host;
+    host.w = &w;
+    auto* v = new Editor3DView(w.root(), std::unique_ptr<Session>(Session::createNew(HG_DOC_ANIM3D)), host);
+    v->setGeometry(0, 0, 1300, 1400);
+    w.show();
+    w.paintNow();
+    Viewport3D& c = v->controller();
+    HgDoc* doc = v->session().doc();
+    Canvas* view = nullptr;
+    for (Widget* ch : v->children()) if (auto* cv = dynamic_cast<Canvas*>(ch)) if (cv->focusable) view = cv;
+    ASSERT_TRUE(view != nullptr);
+    Rect g = view->globalRect();
+    int cx = g.x + g.w / 2, cy = g.y + g.h / 2, nodes = hg3_node_count(doc);
+    std::vector<std::string> seen;
+
+    // Add: the button's menu and the scene's menu, every kind of object.
+    ASSERT_TRUE(pressButton(&w, "Add \xE2\x96\xBE"));
+    chooseItem(w, 6);  // Torus
+    ASSERT_EQ(++nodes, hg3_node_count(doc));
+    ASSERT_TRUE(host.logs.back().find("Torus") != std::string::npos);
+    for (int k = 0; k < 2; ++k) {
+        c.select(0);
+        rightClick(w, g.x + 4, g.y + 4);
+        ASSERT_TRUE(w.popup() != nullptr);
+        chooseItem(w, k);
+        ASSERT_EQ(++nodes, hg3_node_count(doc));
+    }
+    c.select(0);
+    rightClick(w, g.x + 4, g.y + 4);
+    chooseItem(w, 8);  // Select All
+    ASSERT_EQ(size_t(nodes), c.selection().size());
+    c.select(0);
+    float cam0[10], cam1[10];
+    hg3_camera_get(doc, cam0);
+    w.onWheel(3, cx, cy, Mods());
+    rightClick(w, g.x + 4, g.y + 4);
+    chooseItem(w, 9);  // Frame All
+    hg3_camera_get(doc, cam1);
+    ASSERT_TRUE(!close(cam0[0], cam1[0], 1e-4f) || !close(cam0[2], cam1[2], 1e-4f));
+    // Importing from the menu: cancelled, then a file that is none.
+    c.select(0);
+    rightClick(w, g.x + 4, g.y + 4);
+    chooseItem(w, 7, [] { pressButton(topWindow(), "Cancel"); });
+    ASSERT_EQ(nodes, hg3_node_count(doc));
+    ScratchDir scratch("import");
+    std::ofstream(scratch.dir / "bad.obj") << "this is not a mesh\n";
+    ASSERT_TRUE(withDialogs({fill(1, (scratch.dir / "bad.obj").string(), "Open"), answer(seen, "OK")}, [&] { v->importObj(); }));
+    ASSERT_TRUE(nodes == hg3_node_count(doc) && seen.back().find("Import OBJ") == 0);
+
+    // The outliner: selecting, its menu, renaming with a double click.
+    ListBox* list = widgetsOf<ListBox>(&w).front();
+    list->setSelectedRows({0, 1}, 1);
+    list->onSelectionChanged({0, 1}, 1);
+    ASSERT_EQ(size_t(2), c.selection().size());
+    platform().script.clear();
+    int id = hg3_node_id_at(doc, 0);
+    c.select(id);
+    ASSERT_TRUE(withDialogs({[] { widgetsOf<LineEdit>(topWindow()).front()->setText("Planet"); pressButton(topWindow(), "OK"); }}, [&] { list->onActivate(0); }));
+    ASSERT_EQ(std::string("Planet"), c.nodeName(id));
+    Rect lg = list->globalRect();
+    rightClick(w, lg.x + 20, lg.bottom() - 4);  // below the last row: the scene's menu
+    ASSERT_TRUE(w.popup() != nullptr && c.selection().empty());
+    w.onKey(KeyEscape, Mods());
+    ASSERT_TRUE(pressButton(&w, "Rename"));  // nothing selected: says so, no dialog
+
+    // Transform and material.
+    c.select(id);
+    v->refreshPanels();
+    ASSERT_TRUE(enterField(w, "Location", "1.5", 0) && enterField(w, "Rotation", "45", 1) && enterField(w, "Scale", "2", 2));
+    float xf[9];
+    hg3_node_eval_transform(doc, id, v->session().frame, xf);
+    ASSERT_TRUE(close(xf[0], 1.5f) && close(xf[4], 45) && close(xf[8], 2));
+    auto sliders = widgetsOf<Slider>(&w);
+    ASSERT_TRUE(sliders.size() >= 3);
+    sliders[0]->setValue(25);
+    sliders[0]->onChange(25, true);
+    float mat[7];
+    hg3_node_get_material(doc, id, mat);
+    ASSERT_TRUE(close(mat[4], 0.25f));
+    Button* swatch = nullptr;
+    for (Button* b : widgetsOf<Button>(&w)) if (b->kind() == Button::Swatch) swatch = b;
+    ASSERT_TRUE(swatch && withDialogs({colour("#ff8000")}, [&] { swatch->onClick(); }));
+    hg3_node_get_material(doc, id, mat);
+    ASSERT_TRUE(close(mat[0], 1) && close(mat[1], 0.5f) && close(mat[2], 0));
+
+    // The object's menu, on the torus alone in the middle.
+    while (hg3_node_count(doc) > 0) hg3_node_delete(doc, hg3_node_id_at(doc, 0));
+    c.addPrimitive(HG_PRIM_CUBE);
+    id = c.selected;
+    c.frameSelected();
+    w.paintNow();
+    auto open = [&] { rightClick(w, cx, cy); return w.popup() != nullptr && c.selected != 0; };
+    ASSERT_TRUE(open());
+    chooseItem(w, 2);  // Show/Hide
+    ASSERT_EQ(0, hg3_node_get_visible(doc, id));
+    c.toggleVisible();
+    int vertices = 0, triangles = 0, more = 0;
+    hg3_mesh_stats(doc, id, &vertices, &triangles);
+    ASSERT_TRUE(open());
+    chooseItem(w, 5);  // Subdivide
+    hg3_mesh_stats(doc, id, &vertices, &more);
+    ASSERT_EQ(4 * triangles, more);
+    ASSERT_TRUE(open());
+    chooseItem(w, 6);  // Smooth
+    ASSERT_TRUE(open());
+    chooseItem(w, 7, colour("#0000ff"));
+    hg3_node_get_material(doc, id, mat);
+    ASSERT_TRUE(close(mat[2], 1));
+    float frames[8];
+    ASSERT_TRUE(open());
+    chooseItem(w, 8);  // Key Selection
+    ASSERT_TRUE(hg_key_frames(doc, HG_TARGET_NODE, id, frames, 8) > 0);
+    w.paintNow();
+    ASSERT_TRUE(open());
+    chooseItem(w, 9);  // Delete Keys Here
+    ASSERT_EQ(0, hg_key_frames(doc, HG_TARGET_NODE, id, frames, 8));
+    ASSERT_TRUE(open());
+    chooseItem(w, 0);  // Duplicate
+    ASSERT_EQ(2, hg3_node_count(doc));
+    ASSERT_TRUE(open());
+    chooseItem(w, 10);  // Select All
+    ASSERT_EQ(size_t(2), c.selection().size());
+    ASSERT_TRUE(open());
+    chooseItem(w, c.selection().size() == 1 ? 11 : 10);  // Select None (Rename is disabled for two)
+    ASSERT_TRUE(c.selection().empty());
+    ASSERT_TRUE(pressButton(&w, "\xE2\x97\x86 Camera"));
+    ASSERT_TRUE(hg_key_frames(doc, HG_TARGET_CAMERA, 0, frames, 8) > 0);
+
+    // A very large result is asked about first.
+    c.select(id);
+    while (c.subdivideResultTriangles() <= 1500000) c.subdivide();
+    hg3_mesh_stats(doc, id, &vertices, &triangles);
+    ASSERT_TRUE(withDialogs({answer(seen, "No")}, [&] { pressButton(&w, "Subdivide"); }));
+    hg3_mesh_stats(doc, id, &vertices, &more);
+    ASSERT_TRUE(triangles == more && seen.back().find("Continue?") != std::string::npos);
+    hg3_node_delete(doc, id);
+
+    // Sculpting: the menu of the brushes, the ring, the keys for its size, every brush leaves a mark.
+    c.addPrimitive(HG_PRIM_ICOSPHERE);
+    c.frameSelected();
+    for (int i = 0; i < 7; ++i) {
+        Button* brush = nullptr;  // the last one of that name: the toolbar has a Smooth too
+        for (Button* b : widgetsOf<Button>(&w)) if (b->text() == Viewport3D::brushNames()[static_cast<size_t>(i)]) brush = b;
+        ASSERT_TRUE(brush != nullptr);
+        brush->onClick();
+        ASSERT_TRUE(c.mode == Viewport3D::Mode::Sculpt && c.brush == i);
+        bool dirty = v->session().dirty = false;
+        w.onMouseMove(cx, cy, Mods(), false);
+        w.paintNow();
+        drag(w, cx - 10, cy - 10, cx + 30, cy + 15);
+        dirty = v->session().dirty;
+        ASSERT_TRUE(dirty);
+    }
+    w.setFocusWidget(view);
+    int radius = c.brushRadiusPx;
+    w.onKey(']', Mods());
+    ASSERT_TRUE(c.brushRadiusPx > radius);
+    w.onKey('[', Mods());
+    w.onKey('[', Mods());
+    ASSERT_TRUE(c.brushRadiusPx < radius);
+    rightClick(w, cx, cy);
+    chooseItem(w, 2);
+    ASSERT_EQ(static_cast<int>(HG_BRUSH_SMOOTH), c.brush);
+    bool invert = c.brushInvert, symmetry = c.symmetry;
+    rightClick(w, cx, cy);
+    chooseItem(w, 7);
+    rightClick(w, cx, cy);
+    chooseItem(w, 8);
+    ASSERT_TRUE(c.brushInvert != invert && c.symmetry != symmetry);
+    rightClick(w, cx, cy);
+    chooseItem(w, 9);
+    ASSERT_TRUE(c.mode == Viewport3D::Mode::Object);
+    // The remaining keys of the viewport, and undo to the end.
+    w.setFocusWidget(view);
+    w.onKey('F', Mods());
+    int count = hg3_node_count(doc);
+    w.onKey(KeyDelete, Mods());
+    ASSERT_EQ(count - 1, hg3_node_count(doc));
+    v->undo();
+    ASSERT_EQ(count, hg3_node_count(doc));
+    v->redo();
+    ASSERT_EQ(count - 1, hg3_node_count(doc));
+    return true;
+}
+
+bool Ui_TimelinePlaysAndScrubs() {
+    NullPlatform& np = platform();
+    Window w("2d", 1300, 900);
+    FakeHost host;
+    host.w = &w;
+    auto* v = new Editor2DView(w.root(), std::unique_ptr<Session>(Session::createNew(HG_DOC_ANIM2D)), host);
+    v->setGeometry(0, 0, 1300, 900);
+    w.show();
+    w.paintNow();
+    auto* tl = widgetsOf<TimelineView>(&w).front();
+    Canvas* strip = widgetsOf<Canvas>(&w).front();
+    for (Canvas* cv : widgetsOf<Canvas>(&w)) for (Widget* p = cv; p; p = p->parent()) if (p == tl) strip = cv;
+    Rect g = strip->globalRect();
+    drag(w, g.x + 20, g.y + 20, g.x + g.w / 2, g.y + 20);
+    int middle = tl->frame();
+    ASSERT_TRUE(middle > 20);
+    Button* play = nullptr;
+    for (Button* b : widgetsOf<Button>(&w)) if (b->text() == "\xE2\x96\xB6") play = b;
+    ASSERT_TRUE(play != nullptr);
+    play->onClick();
+    auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (tl->frame() == middle && std::chrono::steady_clock::now() < end) {
+        np.script.push_back([] { std::this_thread::sleep_for(std::chrono::milliseconds(10)); });
+        Application::instance().step(0);
+    }
+    ASSERT_TRUE(tl->frame() != middle && v->controller().playing);
+    play->onClick();
+    Application::instance().resume();
+    ASSERT_TRUE(!tl->playing());
+    return true;
+}
+
+// ------------------------------------------------------------------ overwrite mode
+bool Ui_TextEditOverwriteMode() {
+    struct Restore { ~Restore() { setOverwriteMode(false); } } restore;
+    platform();
+    Window w("text", 300, 200);
+    w.show();
+    auto* t = new TextEdit(w.root());
+    t->setGeometry(0, 0, 300, 200);
+    t->setText("caf\xC3\xA9 bar\nend");
+    t->setFocus();
+    auto type = [&](const std::string& s) { for (char c : s) w.onText(std::string(1, c)); };
+    w.onKey(KeyInsert, Mods());
+    ASSERT_TRUE(overwriteMode());
+    w.paintNow();
+    type("tofu");
+    ASSERT_EQ(std::string("tofu bar\nend"), t->text());
+    w.onKey(KeyEnd, Mods());
+    w.paintNow();
+    type("s");
+    ASSERT_EQ(std::string("tofu bars\nend"), t->text());
+    ASSERT_TRUE(t->undo());
+    ASSERT_EQ(std::string("caf\xC3\xA9 bar\nend"), t->text());
+    Mods shift;
+    shift.shift = true;
+    w.onKey(KeyHome, Mods());
+    platform().clipboard = "x";
+    w.onKey(KeyInsert, shift);  // pastes
+    ASSERT_TRUE(overwriteMode() && t->text().find("xcaf") == 0);
+    w.onKey(KeyInsert, Mods());
+    type("y");
+    ASSERT_TRUE(!overwriteMode() && t->text().find("xycaf") == 0);
+    t->readOnly = true;  // nothing to type there
+    w.onKey(KeyInsert, Mods());
+    ASSERT_TRUE(!overwriteMode());
+    return true;
+}
+
+// ------------------------------------------------------------------ text boxes, lists and menus with the keyboard
+bool Ui_TextEditKeysClipboardAndScrollbar() {
+    NullPlatform& np = platform();
+    Window w("text", 400, 300);
+    w.show();
+    auto* t = new TextEdit(w.root(), true);
+    move(t, 0, 0, 400, 300);
+    t->setText("caf\xC3\xA9\nbar\nlast");
+    t->setFocus();
+    Mods none, ctrl, shift;
+    ctrl.ctrl = shift.shift = true;
+    auto key = [&](int k, Mods m = Mods()) { w.onKey(k, m); };
+    w.onKey('F', ctrl);  // not for a text box
+    for (int i = 0; i < 6; ++i) key(KeyRight);  // over the end of the line, by characters
+    w.onText("X");
+    ASSERT_EQ(std::string("caf\xC3\xA9\nbXar\nlast"), t->text());
+    key(KeyBackspace);
+    key(KeyLeft);
+    key(KeyLeft);
+    key(KeyBackspace);
+    ASSERT_EQ(std::string("caf\nbar\nlast"), t->text());
+    key(KeyDelete);
+    ASSERT_EQ(std::string("cafbar\nlast"), t->text());
+    key('Z', ctrl);  // what was typed in one go
+    ASSERT_EQ(std::string("caf\xC3\xA9\nbar\nlast"), t->text());
+    while (t->redo()) {}
+    key('Z', ctrl);
+    key('Y', ctrl);
+    ASSERT_EQ(std::string("cafbar\nlast"), t->text());
+    key(KeyDown);
+    key(KeyHome);
+    key(KeyBackspace);  // joins with the line before
+    ASSERT_EQ(std::string("cafbarlast"), t->text());
+    std::string typed;
+    t->onTyped = [&](const std::string& s) { typed += s; };
+    key(KeyTab);
+    ASSERT_TRUE(t->text() == "cafbar    last" && typed == "    ");
+    key(KeyReturn);
+    ASSERT_EQ(std::string("cafbar    \nlast"), t->text());
+    // Copy and cut over several lines; without a selection the clipboard stays.
+    np.clipboard = "before";
+    key('C', ctrl);
+    ASSERT_EQ(std::string("before"), np.clipboard);
+    key(KeyUp, shift);
+    key(KeyRight, shift);
+    key('C', ctrl);
+    ASSERT_EQ(std::string("afbar    \n"), np.clipboard);
+    key(KeyEnd, shift);
+    key('A', ctrl);
+    key('X', ctrl);
+    ASSERT_TRUE(t->text().empty() && np.clipboard == "cafbar    \nlast");
+    key('V', ctrl);
+    ASSERT_EQ(std::string("cafbar    \nlast"), t->text());
+    key('A', ctrl);
+    t->readOnly = true;
+    key('X', ctrl);
+    key(KeyBackspace);
+    w.onText("no");
+    ASSERT_EQ(std::string("cafbar    \nlast"), t->text());
+    t->readOnly = false;
+    // The scrollbar: to the end, and a click at the bottom goes to the last line.
+    std::string lines;
+    for (int i = 0; i < 200; ++i) lines += "line " + std::to_string(i) + "\n";
+    t->setText(lines + "end");
+    w.onMouseDown(MouseButton::Left, 400 - kScrollbarWidth / 2, 10, none, 1);
+    w.onMouseMove(400 - kScrollbarWidth / 2, 400, none, true);
+    w.onMouseUp(MouseButton::Left, 400 - kScrollbarWidth / 2, 400, none);
+    w.paintNow();
+    w.onMouseDown(MouseButton::Left, 300, 290, none, 1);
+    w.onMouseUp(MouseButton::Left, 300, 290, none);
+    w.onText("!");
+    ASSERT_EQ(lines + "end!", t->text());
+    return true;
+}
+
+bool Ui_ListsAndPopupsWithMouseAndKeys() {
+    platform();
+    Window w("lists", 400, 300);
+    w.show();
+    Mods none, shift;
+    shift.shift = true;
+    std::vector<std::string> items;
+    for (int i = 0; i < 100; ++i) items.push_back("item " + std::to_string(i));
+    auto press = [&](int x, int y) { w.onMouseDown(MouseButton::Left, x, y, none, 1); };
+    auto release = [&](int x, int y) { w.onMouseUp(MouseButton::Left, x, y, none); };
+
+    // ListBox: dragging its scrollbar shows the last row. Without marks the current row is the selected one.
+    auto* list = new ListBox(w.root());
+    move(list, 0, 0, 150, 120);
+    list->setItems(items);
+    int bar = 150 - kScrollbarWidth / 2;
+    press(bar, 5);
+    w.onMouseMove(bar, 300, none, true);
+    release(bar, 300);
+    w.onMouseMove(bar, 60, none, false);  // no longer dragged
+    press(20, 112);
+    release(20, 112);
+    ASSERT_EQ(99, list->current());
+    ASSERT_TRUE(list->selectedRows() == std::vector<int>{99});
+
+    // The box of a ComboBox: every way through it.
+    auto* combo = new ComboBox(w.root(), items);
+    move(combo, 200, 0, 150, 24);
+    auto pick = [&](std::vector<int> keys) {
+        combo->setCurrent(50);
+        combo->open();
+        for (int k : keys) w.onKey(k, none);
+        w.paintNow();
+        w.onKey(KeyReturn, none);
+        return w.popup() ? -1 : combo->current();
+    };
+    ASSERT_EQ(50, pick({}));
+    ASSERT_EQ(0, pick({KeyHome}));
+    ASSERT_EQ(99, pick({KeyEnd}));
+    ASSERT_EQ(49, pick({KeyUp}));
+    ASSERT_EQ(51, pick({KeyDown}));
+    int down = pick({KeyPageDown}), up = pick({KeyPageUp});
+    ASSERT_TRUE(down > 55 && up < 45 && down - 50 == 50 - up);
+    ASSERT_EQ(0, pick({KeyHome, KeyPageUp, KeyUp}));
+    ASSERT_EQ(99, pick({KeyEnd, KeyPageDown, KeyDown}));
+    combo->setCurrent(0);
+    combo->open();
+    Rect g = w.popup()->globalRect();
+    w.onWheel(-2, g.x + 20, g.y + 20, none);
+    w.onMouseMove(g.x + 20, g.y + 20, none, false);
+    press(g.x + 20, g.y + 20);
+    release(g.x + 20, g.y + 20);
+    ASSERT_TRUE(combo->current() > 3 && combo->current() < 10 && !w.popup());
+    combo->open();
+    press(5, 290);  // beside it
+    release(5, 290);
+    ASSERT_TRUE(!w.popup());
+
+    // A menu longer than the window, with a separator and an item that is switched off.
+    int chosen = -1;
+    std::vector<MenuItem> menu(60);
+    for (int i = 0; i < 60; ++i) { menu[static_cast<size_t>(i)].label = "entry " + std::to_string(i); menu[static_cast<size_t>(i)].action = [&chosen, i] { chosen = i; }; }
+    menu[1].separator = true;
+    menu[2].enabled = false;
+    auto choose = [&](std::vector<int> keys) {
+        chosen = -1;
+        popupMenu(&w, 10, 10, menu);
+        w.paintNow();
+        for (int k : keys) w.onKey(k, none);
+        w.paintNow();
+        w.onKey(KeyReturn, none);
+        runPosted();
+        return chosen;
+    };
+    ASSERT_EQ(0, choose({KeyHome}));
+    ASSERT_EQ(3, choose({KeyHome, KeyDown}));
+    ASSERT_EQ(0, choose({KeyHome, KeyDown, KeyUp}));
+    ASSERT_EQ(59, choose({KeyEnd}));
+    ASSERT_EQ(59, choose({KeyHome, KeyUp}));  // round
+    popupMenu(&w, 10, 10, menu);
+    g = w.popup()->globalRect();
+    ASSERT_TRUE(g.y == 0 && g.h == 300);
+    w.onWheel(-1, g.x + 20, 100, none);
+    w.onMouseMove(g.x + 20, 100, none, false);
+    w.paintNow();
+    press(g.x + 20, 100);
+    release(g.x + 20, 100);
+    runPosted();
+    ASSERT_TRUE(chosen > 4 && chosen < 15 && !w.popup());
+    return true;
+}
+
+bool Ui_MenuBarHoverAndTitleKeys() {
+    platform();
+    Window w("bar", 400, 300);
+    w.show();
+    auto* bar = new MenuBar(w.root());
+    move(bar, 0, 0, 400, 26);
+    MenuItem it;
+    it.label = "Item";
+    bar->setMenus({{"One", {it}}, {"Two", {it}}, {"Three", {it}}});
+    w.paintNow();
+    // With a menu open, the mouse over another title opens that one; without, nothing opens.
+    w.onMouseMove(60, 12, Mods(), false);
+    ASSERT_TRUE(!w.popup());
+    w.onMouseDown(MouseButton::Left, 10, 12, Mods(), 1);
+    w.onMouseUp(MouseButton::Left, 10, 12, Mods());
+    ASSERT_EQ(0, bar->openIndex);
+    int reached = 0;
+    for (int x = 10; x < 390; ++x) { w.onMouseMove(x, 12, Mods(), false); reached = std::max(reached, bar->openIndex); }
+    ASSERT_TRUE(reached == 2 && w.popup());
+    w.onKey(KeyEscape, Mods());
+    bar->setFocus();
+    w.onKey(KeyHome, Mods());
+    ASSERT_EQ(0, bar->hotIndex());
+    w.onKey(KeyLeft, Mods());
+    ASSERT_EQ(2, bar->hotIndex());
+    w.onKey(KeyRight, Mods());
+    ASSERT_EQ(0, bar->hotIndex());
+    w.onKey(KeyEnd, Mods());
+    ASSERT_EQ(2, bar->hotIndex());
+    return true;
+}
+
+bool Ui_PainterEllipseAndRaisedWidgets() {
+    platform();
+    std::vector<uint32_t> fb(60 * 40, 0);
+    Painter p(fb.data(), 60, 40);
+    auto lit = [&](int x, int y) { return (fb[static_cast<size_t>(y * 60 + x)] & 0xffffff) == 0xff0000; };
+    auto count = [&] { int n = 0; for (int i = 0; i < 60 * 40; ++i) n += lit(i % 60, i / 60); return n; };
+    p.ellipse(Rect(10, 10, 40, 20), 0xff0000);
+    ASSERT_TRUE(lit(10, 20) && lit(50, 20) && lit(30, 10) && lit(30, 30) && !lit(30, 20) && !lit(11, 11));
+    int full = count();
+    std::fill(fb.begin(), fb.end(), 0);
+    p.ellipse(Rect(10, 10, 40, 20), 0xff0000, true);
+    ASSERT_TRUE(count() > full / 4 && count() < full * 3 / 4);
+    int before = Painter::measure("text", uiFont());
+    clearGlyphCache();
+    ASSERT_EQ(before, Painter::measure("text", uiFont()));
+
+    // The one drawn last is in front; so is the one clicked.
+    Window w("raise", 100, 100);
+    w.show();
+    int hits[2] = {0, 0};
+    Canvas* c[2];
+    for (int i = 0; i < 2; ++i) {
+        c[i] = new Canvas(w.root());
+        move(c[i], 0, 0, 100, 100);
+        c[i]->onPaint = [i](Painter& q) { q.fill(Rect(0, 0, 100, 100), i ? 0x0000ff : 0x00ff00); };
+        c[i]->onMouseDown = [&hits, i](const MouseEvent&) { ++hits[i]; return true; };
+    }
+    for (int front : {1, 0}) {
+        c[front]->raise();
+        w.paintNow();
+        w.onMouseDown(MouseButton::Left, 50, 50, Mods(), 1);
+        w.onMouseUp(MouseButton::Left, 50, 50, Mods());
+        ASSERT_EQ(front ? 0x0000ffu : 0x00ff00u, native(w)->pixel(50, 50) & 0xffffff);
+        ASSERT_EQ(1, hits[front]);
+    }
+    w.root()->raise();  // has no siblings
+    return true;
+}
+
 // ------------------------------------------------------------------ widgets, mouse, timers
 bool Ui_WidgetsMouseKeyboardAndTimers() {
     platform();
@@ -1461,6 +2221,14 @@ struct Register {
         add_test_case("Ui_EditorAppLlmAssistantWithFakeProvider", Ui_EditorAppLlmAssistantWithFakeProvider);
         add_test_case("Ui_EditorProgramArgumentsAndSmokeRun", Ui_EditorProgramArgumentsAndSmokeRun);
         add_test_case("Ui_EditorAppRenderExportAndTimeline", Ui_EditorAppRenderExportAndTimeline);
+        add_test_case("Ui_Editor2DToolsPanelsMenusAndKeys", Ui_Editor2DToolsPanelsMenusAndKeys);
+        add_test_case("Ui_Editor3DToolsPanelsMenusAndKeys", Ui_Editor3DToolsPanelsMenusAndKeys);
+        add_test_case("Ui_TimelinePlaysAndScrubs", Ui_TimelinePlaysAndScrubs);
+        add_test_case("Ui_TextEditOverwriteMode", Ui_TextEditOverwriteMode);
+        add_test_case("Ui_TextEditKeysClipboardAndScrollbar", Ui_TextEditKeysClipboardAndScrollbar);
+        add_test_case("Ui_ListsAndPopupsWithMouseAndKeys", Ui_ListsAndPopupsWithMouseAndKeys);
+        add_test_case("Ui_MenuBarHoverAndTitleKeys", Ui_MenuBarHoverAndTitleKeys);
+        add_test_case("Ui_PainterEllipseAndRaisedWidgets", Ui_PainterEllipseAndRaisedWidgets);
         add_test_case("Ui_WidgetsMouseKeyboardAndTimers", Ui_WidgetsMouseKeyboardAndTimers);
         add_test_case("Ui_NativeColourFolderAndFileDialogs", Ui_NativeColourFolderAndFileDialogs);
     }

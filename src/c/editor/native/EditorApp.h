@@ -8,8 +8,10 @@
 
 namespace haba {
 class Session;
+class PageLibrary;
 namespace ui {
 
+class ContextView;
 class Window;
 class PresentationView;
 class MainWindow;
@@ -25,6 +27,9 @@ public:
     void create();
     Window* window() const;
     bool openPath(const std::string& path);
+    bool openInContext(const std::string& path);  // as a large text document
+    void offerPageStore();  // asks to install TissDB if it is missing (at start-up)
+    void setPageLibrary(std::unique_ptr<PageLibrary> library);  // before the context editor is used (tests)
 
     // Runs a menu item by its English labels, e.g. ("File", "Save As..."); profile names match as
     // they are. False when the menu or item does not exist or is disabled.
@@ -35,6 +40,7 @@ public:
     // State, for tests.
     bool graphicsActive() const;
     Session* session() const;  // graphics document, or nullptr
+    ContextView* context() const;  // null when another workspace is shown
     PresentationView* presentation() const;
     std::string currentFile() const;
     std::string activeProfile() const;

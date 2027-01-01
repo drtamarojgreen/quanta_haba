@@ -39,7 +39,7 @@ Feature: Help topics
     When I search the help for "sculpt brush"
     Then the help topics found are "3D modeling and sculpting, Selecting objects and item menus, Keyboard shortcuts"
     When I search the help for "RIGHT CLICK"
-    Then the help topics found are "Selecting objects and item menus"
+    Then the help topics found are "Context editor: large text documents, Selecting objects and item menus"
     When I search the help for "no-such-words-anywhere"
     Then no help topics are found
 

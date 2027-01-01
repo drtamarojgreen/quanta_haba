@@ -58,6 +58,49 @@ bool App_JsonParseAndQuote() {
     return true;
 }
 
+// Without QUANTA_HABA_CONFIG_DIR the settings are in the home folder, and help is found next to the translations.
+bool App_DefaultFolders() {
+    setLocaleDirectory(std::string(HABA_SOURCE_ROOT) + "/src/p/locales");
+    ASSERT_TRUE(helpTopics("en").size() > 5 && helpDirectory().find("help") != std::string::npos);
+#ifndef _WIN32
+    auto get = [](const char* n) { const char* v = std::getenv(n); return std::string(v ? v : ""); };
+    std::string config = get("QUANTA_HABA_CONFIG_DIR"), home = get("HOME");
+    unsetenv("QUANTA_HABA_CONFIG_DIR");
+    setenv("HOME", "/somewhere", 1);
+    std::string normal = configDirectory();
+    setenv("HOME", "", 1);
+    std::string without = configDirectory();
+    setenv("QUANTA_HABA_CONFIG_DIR", "/elsewhere", 1);
+    std::string chosen = configDirectory();
+    if (config.empty()) unsetenv("QUANTA_HABA_CONFIG_DIR"); else setenv("QUANTA_HABA_CONFIG_DIR", config.c_str(), 1);
+    setenv("HOME", home.c_str(), 1);
+    ASSERT_EQ(std::string("/somewhere/.quanta_haba"), normal);
+    ASSERT_EQ(std::string("./.quanta_haba"), without);
+    ASSERT_EQ(std::string("/elsewhere"), chosen);
+#endif
+    ASSERT_TRUE(splitWords(" de_DE  en_US ") == (std::vector<std::string>{"de_DE", "en_US"}) && joinWords({"a", "b"}) == "a b");
+    return true;
+}
+
+bool App_JsonEscapesAndErrors() {
+    json::Value v;
+    ASSERT_TRUE(json::parse("\"\\/\\b\\f\\r\\t\\u0041\\u00DF\\u65e5\\uD83C\\uDF31\"", v));
+    ASSERT_EQ(std::string("/\b\f\r\tA\xC3\x9F\xE6\x97\xA5\xF0\x9F\x8C\xB1"), v.str);
+    ASSERT_TRUE(json::parse("\"\\uD83C\\u0041\"", v));  // half a pair
+    ASSERT_EQ(std::string("\xEF\xBF\xBD" "A"), v.str);
+    ASSERT_TRUE(json::parse("\xEF\xBB\xBF [ ] ", v) && v.type == json::Value::Array && v.items.empty());
+    ASSERT_TRUE(json::parse("{}", v) && v.type == json::Value::Object && !v.get("x"));
+    for (const char* bad : {"", "[1 2]", "{\"a\" 1}", "{\"a\": 1 \"b\"}", "{a: 1}", "\"open", "\"\\x\"", "\"\\u12\"", "\"\\u12G4\"", "\"\\uD83C\\u12\"", "\"a\nb\"", "-", "nul", "\"\\"}) {
+        std::string error;
+        ASSERT_TRUE(!json::parse(bad, v, &error) && error.find(" at offset ") != std::string::npos);
+    }
+    ASSERT_TRUE(!json::parse(std::string(100, '['), v));  // too deep to be meant
+    std::string all;
+    for (int c = 1; c < 256; ++c) if (c < 128) all += static_cast<char>(c);
+    ASSERT_TRUE(json::parse(json::quote(all), v) && v.str == all);
+    return true;
+}
+
 bool App_I18nUsesSharedCatalogs() {
     LocaleFixture fx;
     ASSERT_EQ(std::string("es"), setLanguage("es"));
@@ -784,8 +827,10 @@ bool App_Viewport3DToolsMaterialsAndKeys() {
 
 struct AppTestRegistrar {
     AppTestRegistrar() {
+        add_test_case("App_DefaultFolders", App_DefaultFolders);
         add_test_case("App_UnicodeRoundTrip", App_UnicodeRoundTrip);
         add_test_case("App_JsonParseAndQuote", App_JsonParseAndQuote);
+        add_test_case("App_JsonEscapesAndErrors", App_JsonEscapesAndErrors);
         add_test_case("App_I18nUsesSharedCatalogs", App_I18nUsesSharedCatalogs);
         add_test_case("App_SystemLanguageDetection", App_SystemLanguageDetection);
         add_test_case("App_ThemesMatchPythonEditor", App_ThemesMatchPythonEditor);

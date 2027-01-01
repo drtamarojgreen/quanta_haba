@@ -58,6 +58,24 @@ class TestInstallSh(unittest.TestCase):
             self.assertIn(step, r.stdout)
         self.assertFalse(os.path.exists(prefix))
 
+    def test_tissdb_is_optional(self):
+        prefix = os.path.join(self.tmp, "prefix")
+        plain = run([BASH, SH, "--prefix", prefix, "--dry-run"], env=self.env, cwd=self.tmp)
+        self.assertNotIn("--install-tissdb", plain.stdout)
+        r = run([BASH, SH, "--prefix", prefix, "--dry-run", "--with-tissdb"], env=self.env, cwd=self.tmp)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("gui_editor --install-tissdb", r.stdout)
+
+    def test_path_warning_follows_symbolic_links(self):
+        prefix = os.path.join(self.tmp, "prefix")
+        os.makedirs(os.path.join(prefix, "bin"))
+        os.symlink(prefix, os.path.join(self.tmp, "other name"))
+        for entry, warned in (("", True), (os.path.join(prefix, "bin"), False), (os.path.join(self.tmp, "other name", "bin"), False)):
+            env = dict(self.env, PATH=os.environ["PATH"] + (":" + entry if entry else ""))
+            r = run([BASH, SH, "--prefix", prefix, "--dry-run"], env=env, cwd=self.tmp)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual("not on your PATH" in r.stdout + r.stderr, warned, entry)
+
     def test_help_documents_the_python_flag(self):
         r = run([BASH, SH, "--help"])
         self.assertIn("--with-python", r.stdout)

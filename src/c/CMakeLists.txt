@@ -71,6 +71,42 @@ add_library(haba_app STATIC
 target_include_directories(haba_app PUBLIC app)
 target_link_libraries(haba_app PUBLIC habagfx_core)
 
+# haba_tissdb: the connector to TissDB, the database of the QuantaTissu project - finds, builds, starts and
+# talks to it (app/tissdb/TissDbConnector.h). Usable by any part of the editor.
+add_library(haba_tissdb STATIC app/tissdb/TissDbConnector.cpp)
+target_include_directories(haba_tissdb PUBLIC app/tissdb)
+target_link_libraries(haba_tissdb PUBLIC haba_app Threads::Threads)
+if(WIN32)
+    target_sources(haba_tissdb PRIVATE app/tissdb/OsWindows.cpp)
+    target_compile_definitions(haba_tissdb PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0602)
+    target_link_libraries(haba_tissdb PUBLIC ws2_32)
+else()
+    target_sources(haba_tissdb PRIVATE app/tissdb/OsPosix.cpp)
+endif()
+
+# haba_context: the context editor's core - large documents as a graph of pages in TissDB, spell
+# checking (Hunspell, loaded at run time; on Windows the system's checker), find and replace.
+add_library(haba_context STATIC
+    app/context/HabadFile.cpp
+    app/context/PageDocument.cpp
+    app/context/RichText.cpp
+    app/context/SpellChecker.cpp
+    app/context/TissDbPages.cpp
+)
+target_include_directories(haba_context PUBLIC app/context)
+target_link_libraries(haba_context PUBLIC haba_tissdb haba_app Threads::Threads)
+if(WIN32)
+    target_sources(haba_context PRIVATE app/context/SpellWindows.cpp)
+    target_compile_definitions(haba_context PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0602)
+    target_link_libraries(haba_context PUBLIC ole32 oleaut32 uuid)
+else()
+    find_package(Iconv REQUIRED)
+    target_sources(haba_context PRIVATE app/context/SpellHunspell.cpp)
+    target_link_libraries(haba_context PUBLIC Iconv::Iconv ${CMAKE_DL_LIBS})
+endif()
+
+include(cmake/tissdb.cmake)
+
 add_executable(habab-tool graphics/habab_tool.cpp)
 target_link_libraries(habab-tool PRIVATE habagfx_core)
 
@@ -143,6 +179,10 @@ set(HABA_NATIVE_EDITOR_SOURCES
     editor/native/Editor3DView.cpp
     editor/native/Editor2DView.cpp
     editor/native/PresentationView.cpp
+    editor/native/ContextView.cpp
+    editor/native/TissDbDialog.cpp
+    editor/native/PageEditor.cpp
+    editor/native/GraphPanel.cpp
     editor/native/Dialogs.cpp
     parser/HabaParser.cpp
     parser/ScriptAnalyzer.cpp
@@ -153,6 +193,26 @@ set(HABA_NATIVE_EDITOR_SOURCES
     network/OAuthClient.cpp
 )
 if(WIN32)
+    # The context editor is the native editor's view on the portable toolkit, inside a child window
+    # (editor/win32/ContextPanel). The toolkit and the Win32 editor have different things of the same name in
+    # haba::ui, so for this library the toolkit's namespace is renamed to haba::portable_ui.
+    add_library(haba_context_panel STATIC
+        ui/Painter.cpp
+        ui/Toolkit.cpp
+        ui/Widgets.cpp
+        ui/Platform.cpp
+        ui/platform/NullPlatform.cpp
+        ui/platform/PlatformDefault.cpp
+        ui/platform/Win32Embedded.cpp
+        editor/native/ContextView.cpp
+        editor/native/PageEditor.cpp
+        editor/native/GraphPanel.cpp
+        editor/win32/ContextPanel.cpp
+    )
+    target_include_directories(haba_context_panel PRIVATE ui ui/platform editor/native)
+    target_compile_definitions(haba_context_panel PRIVATE ui=portable_ui UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0602)
+    target_link_libraries(haba_context_panel PUBLIC haba_context gdi32)
+
     add_executable(gui_editor WIN32
         editor/gui_editor.cpp
         editor/win32/WinUi.cpp
@@ -161,6 +221,7 @@ if(WIN32)
         editor/win32/Editor2DView.cpp
         editor/win32/PresentationView.cpp
         editor/win32/Dialogs.cpp
+        editor/win32/TissDbDialog.cpp
         parser/HabaParser.cpp
         parser/ScriptAnalyzer.cpp
         export/html_generator.cpp
@@ -171,7 +232,7 @@ if(WIN32)
     )
     target_include_directories(gui_editor PRIVATE editor/win32)
     target_compile_definitions(gui_editor PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0601)
-    target_link_libraries(gui_editor PRIVATE haba_app comctl32 comdlg32 gdi32 ole32 shell32 ws2_32 winhttp crypt32 advapi32)
+    target_link_libraries(gui_editor PRIVATE haba_context_panel haba_app comctl32 comdlg32 gdi32 ole32 shell32 ws2_32 winhttp crypt32 advapi32)
     if(MINGW)
         target_link_options(gui_editor PRIVATE -municode)
     endif()
@@ -182,7 +243,7 @@ if(WIN32)
 elseif(NOT HABA_UI_BACKEND STREQUAL "headless")
     add_executable(gui_editor ${HABA_NATIVE_EDITOR_SOURCES})
     target_include_directories(gui_editor PRIVATE editor/native)
-    target_link_libraries(gui_editor PRIVATE haba_ui haba_app)
+    target_link_libraries(gui_editor PRIVATE haba_ui haba_context haba_app)
     # Run from the build tree with the shared translation catalogs and help topics next to the executable.
     add_custom_command(TARGET gui_editor POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/../p/locales $<TARGET_FILE_DIR:gui_editor>/locales
@@ -291,6 +352,21 @@ if(NOT WIN32)
     add_test(NAME NetworkTests COMMAND network_tests)
 endif()
 
+# The context editor's document core with an in-memory store, and with a real TissDB when one is
+# installed ($QUANTA_HABA_TISSDB, ~/.quanta_haba/tissdb or the PATH; those tests are skipped otherwise).
+add_executable(context_tests
+    ../../tests/c/graphics_test_main.cpp
+    ../../tests/c/test_context.cpp
+    ../../tests/c/test_tissdb.cpp
+)
+target_include_directories(context_tests PRIVATE ../../tests/c/)
+if(WIN32)
+    target_sources(context_tests PRIVATE ../../tests/c/test_spell_windows.cpp)
+    target_compile_definitions(context_tests PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0602)
+endif()
+target_link_libraries(context_tests PRIVATE haba_context)
+add_test(NAME ContextTests COMMAND context_tests)
+
 # The X11 backend with a real display (passes without running anything when DISPLAY is unset).
 if(NOT WIN32 AND HABA_UI_BACKEND STREQUAL "x11")
     add_executable(x11_tests
@@ -325,11 +401,16 @@ if(NOT WIN32)
     add_executable(ui_tests
         ../../tests/c/graphics_test_main.cpp
         ../../tests/c/test_ui.cpp
+        ../../tests/c/test_context_view.cpp
         editor/native/NativeUi.cpp
         editor/native/GraphicsCommon.cpp
         editor/native/Editor3DView.cpp
         editor/native/Editor2DView.cpp
         editor/native/PresentationView.cpp
+        editor/native/ContextView.cpp
+        editor/native/TissDbDialog.cpp
+        editor/native/PageEditor.cpp
+        editor/native/GraphPanel.cpp
         editor/native/Dialogs.cpp
         editor/native/MainWindow.cpp
         parser/HabaParser.cpp
@@ -341,7 +422,7 @@ if(NOT WIN32)
         network/OAuthClient.cpp
     )
     target_include_directories(ui_tests PRIVATE ../../tests/c/ editor/native ${PACKAGE_INCLUDES})
-    target_link_libraries(ui_tests PRIVATE haba_ui haba_app)
+    target_link_libraries(ui_tests PRIVATE haba_ui haba_context haba_app)
     target_compile_definitions(ui_tests PRIVATE HABA_SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
     add_test(NAME UiTests COMMAND ui_tests)
 endif()

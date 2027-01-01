@@ -401,6 +401,62 @@ HWND groupbox(HWND parent, const std::wstring& text) {
     return w;
 }
 
+// Insert and overwrite mode of the text boxes. RichEdit has an overwrite mode of its own, but does not show it:
+// here the Insert key never reaches it, and the caret is a block over the character that typing replaces.
+namespace {
+bool overwriting = false;
+
+// The character after the caret; nothing when text is selected or the line ends there.
+std::wstring charAtCaret(HWND w, CHARRANGE& at) {
+    SendMessageW(w, EM_EXGETSEL, 0, reinterpret_cast<LPARAM>(&at));
+    if (at.cpMin != at.cpMax) return L"";
+    wchar_t buf[3] = {0};
+    TEXTRANGEW range = {{at.cpMin, at.cpMin + 2}, buf};
+    SendMessageW(w, EM_GETTEXTRANGE, 0, reinterpret_cast<LPARAM>(&range));
+    if (buf[0] == 0 || buf[0] == L'\r' || buf[0] == L'\n') return L"";
+    return std::wstring(buf, IS_HIGH_SURROGATE(buf[0]) && IS_LOW_SURROGATE(buf[1]) ? 2 : 1);
+}
+
+void shapeCaret(HWND w) {
+    if (GetFocus() != w) return;
+    CHARRANGE at;
+    std::wstring c = charAtCaret(w, at);
+    HDC dc = GetDC(w);
+    HGDIOBJ old = SelectObject(dc, theme().mono);
+    TEXTMETRICW tm;
+    GetTextMetricsW(dc, &tm);
+    SIZE size = {tm.tmAveCharWidth, tm.tmHeight};
+    if (!c.empty() && c[0] != L'\t') GetTextExtentPoint32W(dc, c.c_str(), static_cast<int>(c.size()), &size);
+    SelectObject(dc, old);
+    ReleaseDC(w, dc);
+    POINTL p = {};
+    SendMessageW(w, EM_POSFROMCHAR, reinterpret_cast<WPARAM>(&p), at.cpMax);
+    CreateCaret(w, nullptr, overwriting && at.cpMin == at.cpMax ? size.cx : 1, tm.tmHeight);
+    SetCaretPos(p.x, p.y);
+    ShowCaret(w);
+}
+
+LRESULT CALLBACK OverwriteProc(HWND w, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    if (msg == WM_KEYDOWN && wp == VK_INSERT && GetKeyState(VK_SHIFT) >= 0 && GetKeyState(VK_CONTROL) >= 0) {
+        overwriting = !overwriting;
+        shapeCaret(w);
+        return 0;
+    }
+    if (msg == WM_CHAR && overwriting && wp >= 0x20 && wp != 0x7F) {  // typing replaces a selection: select it
+        CHARRANGE at;
+        std::wstring c = charAtCaret(w, at);
+        at.cpMax += static_cast<LONG>(c.size());
+        if (!c.empty()) SendMessageW(w, EM_EXSETSEL, 0, reinterpret_cast<LPARAM>(&at));
+    }
+    LRESULT result = DefSubclassProc(w, msg, wp, lp);
+    if (msg == WM_NCDESTROY) RemoveWindowSubclass(w, OverwriteProc, 1);
+    else if (overwriting && (msg == WM_KEYDOWN || msg == WM_CHAR || msg == WM_SETFOCUS || msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP ||
+                             msg == WM_SIZE || msg == WM_VSCROLL || msg == WM_HSCROLL || msg == WM_MOUSEWHEEL))
+        shapeCaret(w);
+    return result;
+}
+}  // namespace
+
 HWND richedit(HWND parent, int id, bool readOnly, Role r) {
     static bool loaded = LoadLibraryW(L"Msftedit.dll") != nullptr;
     (void)loaded;
@@ -414,6 +470,7 @@ HWND richedit(HWND parent, int id, bool readOnly, Role r) {
     SendMessageW(w, EM_EXLIMITTEXT, 0, 64 * 1024 * 1024);
     SendMessageW(w, WM_SETFONT, reinterpret_cast<WPARAM>(r == RolePaper ? theme().font : theme().mono), TRUE);
     applyRichEditColors(w);
+    if (!readOnly) SetWindowSubclass(w, OverwriteProc, 1, 0);
     return w;
 }
 

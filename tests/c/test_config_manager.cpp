@@ -29,11 +29,28 @@ bool ConfigManagerTest_DeleteProfile() {
     return true;
 }
 
+// Values that JSON has to escape, several scopes, and a file with escapes other programs write.
+bool ConfigManagerTest_UnusualValues() {
+    OAuthConfig c;
+    c.provider_name = "Quote \" backslash \\ tab \t line\nreturn\r bell \x07 Gr\xC3\xBC\xC3\x9F" "e";
+    c.client_id = "id";
+    c.scopes = {"read", "write \"all\""};
+    ConfigManager().saveConfiguration("Unusual", c);
+    ConfigManager cm;
+    OAuthConfig back = cm.getConfiguration("Unusual");
+    ASSERT_EQ(c.provider_name, back.provider_name);
+    ASSERT_TRUE(c.scopes == back.scopes);
+    ASSERT_TRUE(!cm.deleteConfiguration("there is none of this name"));
+    ASSERT_TRUE(cm.deleteConfiguration("Unusual"));
+    return true;
+}
+
 // Register tests
 struct TestRegistrar_ConfigManager {
     TestRegistrar_ConfigManager() {
         add_test_case("ConfigManagerTest_SaveAndLoadProfile", ConfigManagerTest_SaveAndLoadProfile);
         add_test_case("ConfigManagerTest_DeleteProfile", ConfigManagerTest_DeleteProfile);
+        add_test_case("ConfigManagerTest_UnusualValues", ConfigManagerTest_UnusualValues);
     }
 };
 

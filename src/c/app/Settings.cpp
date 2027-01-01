@@ -11,6 +11,19 @@ namespace haba {
 
 namespace fs = std::filesystem;
 
+std::string joinWords(const std::vector<std::string>& words) {
+    std::string out;
+    for (const auto& w : words) out += (out.empty() ? "" : " ") + w;
+    return out;
+}
+
+std::vector<std::string> splitWords(const std::string& text) {
+    std::istringstream in(text);
+    std::vector<std::string> out;
+    for (std::string w; in >> w;) out.push_back(w);
+    return out;
+}
+
 std::string configDirectory() {
     if (const char* d = std::getenv("QUANTA_HABA_CONFIG_DIR"))
         if (*d) return d;
@@ -34,6 +47,19 @@ std::string Settings::theme() const { return isTheme(theme_) ? theme_ : defaultT
 std::string Settings::language() const { return isLanguage(language_) ? language_ : defaultLanguage(); }
 void Settings::setTheme(const std::string& key) { theme_ = isTheme(key) ? key : defaultTheme(); }
 void Settings::setLanguage(const std::string& code) { language_ = isLanguage(code) ? code : defaultLanguage(); }
+
+std::string Settings::value(const std::string& key) const {
+    for (const auto& kv : otherRaw_) {
+        json::Value v;
+        if (kv.first == key && json::parse(kv.second, v) && v.type == json::Value::String) return v.str;
+    }
+    return "";
+}
+
+void Settings::setValue(const std::string& key, const std::string& text) {
+    for (auto& kv : otherRaw_) if (kv.first == key) { kv.second = json::quote(text); return; }
+    otherRaw_.emplace_back(key, json::quote(text));
+}
 
 bool Settings::load() {
     std::ifstream f(fs::u8path(path_), std::ios::binary);

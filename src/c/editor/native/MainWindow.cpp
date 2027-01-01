@@ -6,6 +6,9 @@
 // File > Settings changes theme and language live (shared with the Python editor).
 // The UI is drawn by the portable toolkit in src/c/ui; no third-party GUI library is used.
 #include "EditorApp.h"
+#include "ContextView.h"
+#include "HabadFile.h"
+#include "TissDbPages.h"
 #include "Views.h"
 #include "ConfigManager.h"
 #include "HabaParser.h"
@@ -121,6 +124,10 @@ public:
     PresentationView* presentation = nullptr;
     GraphicsView* graphics = nullptr;
     bool graphicsActive = false;
+    std::unique_ptr<PageLibrary> library;  // pages of the context editor (TissDB)
+    ContextView* context = nullptr;        // created when first used
+    bool contextActive = false;
+    bool asked = false;                    // whether to install TissDB
     std::string currentFile;
     ConfigManager configManager;
     std::unique_ptr<OAuthClient> oauth;
@@ -131,6 +138,18 @@ public:
         if (presentation) presentation->log(m);
     }
     void documentStateChanged() override { updateTitle(); }
+    bool installPageStore() override {
+        asked = true;
+        return showInstallTissDbDialog(win.get(), TissDbOptions::fromEnvironment(configDirectory(), exeDirectory()));
+    }
+    // When the editor has started: asks for TissDB unless opening a document already did.
+    void offerPageStore() {
+        makeLibrary();
+        if (!asked && !library->available()) installPageStore();
+    }
+    void makeLibrary() {
+        if (!library) library = std::make_unique<TissDbLibrary>(TissDbOptions::fromEnvironment(configDirectory(), exeDirectory()));
+    }
 
     void create() {
         win = std::make_unique<Window>(T("Haba Editor"), 1320, 840);
@@ -169,6 +188,7 @@ public:
         menus.push_back({T("File"),
                          {item(N_("New..."), [this] { newFile(); }, accel("N")),
                           item(N_("Open..."), [this] { openFile(); }, accel("O")),
+                          item(N_("Open in Context Editor..."), [this] { openInContext(); }, accel("Shift+O")),
                           item(N_("Save"), [this] { save(false); }, accel("S")),
                           item(N_("Save As..."), [this] { save(true); }, accel("Shift+S")),
                           separator(),
@@ -185,15 +205,23 @@ public:
         rec.checked = [this] { return presentation && presentation->recording; };
         menus.push_back({T("Edit"),
                          {item(N_("Undo"), [this] { undo(); }, accel("Z")), item(N_("Redo"), [this] { redo(); }, accel("Y")),
-                          separator(), item(N_("Find..."), [this] { find(); }, accel("F")), separator(), rec,
+                          separator(), item(N_("Find..."), [this] { find(); }, accel("F")),
+                          item(N_("Replace..."), [this] { if (auto c = activeContext("Replace...")) c->showFind(true); }, accel("H")),
+                          item(N_("Find Next"), [this] { if (contextActive) context->findNext(true); }, "F3"),
+                          item(N_("Go to Page..."), [this] { if (auto c = activeContext("Go to Page...")) c->goToPageDialog(); }, accel("G")),
+                          item(N_("Next Misspelling"), [this] { if (auto c = activeContext("Next Misspelling")) c->nextMisspelling(); }, "F7"),
+                          separator(), rec,
                           item(N_("Play Macro"), [this] { playMacro(); })}});
         MenuItem vp = item(N_("Presentation Editor"), [this] { showWorkspace(false); });
         vp.radio = true;
-        vp.checked = [this] { return !graphicsActive; };
+        vp.checked = [this] { return !graphicsActive && !contextActive; };
+        MenuItem vc = item(N_("Context Editor (Large Documents)"), [this] { showContext(); });
+        vc.radio = true;
+        vc.checked = [this] { return contextActive; };
         MenuItem vg = item(N_("Graphics Editor (2D / 3D)"), [this] { showGraphics(); });
         vg.radio = true;
         vg.checked = [this] { return graphicsActive; };
-        menus.push_back({T("View"), {vp, vg}});
+        menus.push_back({T("View"), {vp, vc, vg}});
         menus.push_back({T("LLM Assistant"), {item(N_("Run Model Demo"), [this] { runModelDemo(); })}});
         std::vector<MenuItem> ext = {item(N_("Configure Profiles..."), [this] {
                                          message(win.get(), "Configure Profiles...",
@@ -251,6 +279,12 @@ public:
         win->addShortcut('Z', true, true, [this] { redo(); });
         win->addShortcut(',', true, false, [this] { showSettings(); });
         win->addShortcut('F', true, false, [this] { find(); });
+        win->addShortcut('O', true, true, [this] { openInContext(); });
+        win->addShortcut('H', true, false, [this] { if (auto c = activeContext("Replace...")) c->showFind(true); });
+        win->addShortcut('G', true, false, [this] { if (auto c = activeContext("Go to Page...")) c->goToPageDialog(); });
+        win->addShortcut(KeyF3, false, false, [this] { if (contextActive) context->findNext(true); });
+        win->addShortcut(KeyF3, false, true, [this] { if (contextActive) context->findNext(false); });
+        win->addShortcut(KeyF7, false, false, [this] { if (contextActive) context->nextMisspelling(); });
         win->addShortcut('Q', true, false, [this] { win->onCloseRequest(); });
         win->addShortcut(KeyF1, false, false, [this] { help(); });
     }
@@ -258,13 +292,16 @@ public:
     // ---------------------------------------------------------------- workspaces
     void updateTitle() {
         std::string title;
-        if (graphicsActive && graphics) {
+        if (contextActive) {
+            title = T("Haba Editor") + " - " + (context->document() && context->document()->dirty() ? "*" : "") + context->displayName() +
+                    " [" + T("Context Editor") + "]";
+        } else if (graphicsActive && graphics) {
             title = T("Haba Editor") + " - " + graphics->session().displayName() + " [" + T(graphics->session().typeName()) + "]";
         } else {
             std::string name = currentFile.empty() ? T("Untitled.haba") : fs::u8path(currentFile).filename().u8string();
             title = T("Haba Editor") + " - " + name + " [" + T("Presentation") + "]";
         }
-        win->setTitle(title);
+        if (title != win->title()) win->setTitle(title);
     }
 
     void layout() {
@@ -273,14 +310,64 @@ public:
         menuBar->setGeometry(0, 0, w, mh);
         if (presentation) presentation->setGeometry(0, mh, w, h - mh);
         if (graphics) graphics->setGeometry(0, mh, w, h - mh);
+        if (context) context->setGeometry(0, mh, w, h - mh);
     }
 
-    void showWorkspace(bool gfx) {
-        graphicsActive = gfx && graphics;
-        presentation->setVisible(!graphicsActive);
+    void showWorkspace(bool gfx, bool ctx = false) {
+        contextActive = ctx && context;
+        graphicsActive = gfx && graphics && !contextActive;
+        if (context) context->setVisible(contextActive);
+        presentation->setVisible(!graphicsActive && !contextActive);
         if (graphics) graphics->setVisible(graphicsActive);
         layout();
         updateTitle();
+    }
+
+    // ---------------------------------------------------------------- context editor
+    ContextView* makeContext(ContextView::State state) {
+        makeLibrary();
+        auto* c = new ContextView(win->root(), *this, *library, std::move(state));
+        c->onSpelling = [this](const std::string& dictionary, bool on) {
+            settings.setValue("spelling", on ? dictionary : "off");
+            settings.save();
+        };
+        c->onFavorites = [this](const std::vector<std::string>& names) {
+            settings.setValue("spelling_favorites", joinWords(names));
+            settings.save();
+        };
+        return c;
+    }
+
+    // `start`: with a new (or recovered) document when nothing is open there.
+    void showContext(bool start = true) {
+        if (!context) {
+            ContextView::State state;
+            std::string spelling = settings.value("spelling");
+            state.spelling = spelling != "off";
+            if (state.spelling) state.dictionary = spelling;
+            state.favorites = splitWords(settings.value("spelling_favorites"));
+            context = makeContext(std::move(state));
+        }
+        showWorkspace(false, true);
+        if (start) context->start();
+    }
+
+    void openInContext() {
+        auto p = ui::openFile(win.get(), {{N_("Text Files"), "*.txt;*.md;*.haba;*.habad"}, {N_("All Files"), "*"}});
+        if (p) openContextPath(*p);
+    }
+
+    bool openContextPath(const std::string& path) {
+        showContext(false);
+        bool ok = context->open(path);
+        if (!ok) context->start();
+        return ok;
+    }
+
+    ContextView* activeContext(const char* feature) {
+        if (contextActive) return context;
+        message(win.get(), feature, format(tr("{feature} works in the context editor (View menu)."), {{"feature", tr(feature)}}));
+        return nullptr;
     }
 
     GraphicsView* makeView(std::unique_ptr<Session> s) {
@@ -297,6 +384,11 @@ public:
     }
 
     void createDocument(const std::string& kind) {
+        if (kind == "text") {
+            showContext(false);
+            context->newDocument();
+            return;
+        }
         if (kind == "presentation") {
             presentation->setRawText(kPresentationTemplate);
             currentFile.clear();
@@ -312,7 +404,7 @@ public:
     }
 
     void newFile() {
-        if (auto kind = askNewDocumentKind(win.get(), "presentation")) createDocument(*kind);
+        if (auto kind = askNewDocumentKind(win.get(), contextActive ? "text" : "presentation")) createDocument(*kind);
     }
 
     void showGraphics() {
@@ -335,27 +427,39 @@ public:
             log(format(tr("Opened {path} ({kind})"), {{"path", path}, {"kind", tr(kindName)}}));
             return true;
         }
-        std::ifstream f(fs::u8path(path), std::ios::binary);
-        if (!f) {
-            message(win.get(), "File Load Error", format(tr("Could not load file: {error}"), {{"error", path}}), Buttons::Ok, Icon::Error);
+        if (contextActive) return openContextPath(path);  // documents open in the workspace on screen
+        std::string text;
+        try {
+            if (hasExtension(path, ".habad") || isHabadFile(path)) {
+                if (HabadReader(path).kind() == HabadKind::Text) return openContextPath(path);
+                text = readHabad(path);
+            } else {
+                std::ifstream f(fs::u8path(path), std::ios::binary);
+                if (!f) throw std::runtime_error(format(tr("Could not load file: {error}"), {{"error", path}}));
+                std::stringstream ss;
+                ss << f.rdbuf();
+                text = ss.str();
+            }
+        } catch (const std::exception& e) {
+            message(win.get(), "File Load Error", e.what(), Buttons::Ok, Icon::Error);
             return false;
         }
-        std::stringstream ss;
-        ss << f.rdbuf();
-        presentation->setRawText(ss.str());
+        presentation->setRawText(text);
         currentFile = path;
         showWorkspace(false);
         return true;
     }
 
     void openFile() {
-        auto p = ui::openFile(win.get(), {{N_("All Haba Documents"), "*.haba;*.habab"}, {N_("Haba Presentations"), "*.haba"},
-                                          {N_("Haba Graphics"), "*.habab"}, {N_("All Files"), "*"}});
+        auto p = ui::openFile(win.get(), {{N_("All Haba Documents"), "*.haba;*.habad;*.habab"}, {N_("Haba Presentations"), "*.haba"},
+                                          {N_("Binary Haba Documents"), "*.habad"}, {N_("Haba Graphics"), "*.habab"}, {N_("All Files"), "*"}});
         if (p) openPath(*p);
     }
 
     void save(bool ask) {
-        if (graphicsActive && graphics) {
+        if (contextActive) {
+            context->save(ask);
+        } else if (graphicsActive && graphics) {
             if (ask) graphics->saveAs();
             else graphics->save();
         } else {
@@ -366,22 +470,31 @@ public:
     bool savePresentation(bool ask) {
         std::string path = currentFile;
         if (ask || path.empty()) {
-            auto p = saveFile(win.get(), {{N_("Haba Presentations"), "*.haba"}, {N_("All Files"), "*"}}, "haba");
+            auto p = saveFile(win.get(), {{N_("Haba Presentations"), "*.haba"}, {N_("Binary Haba Documents"), "*.habad"}, {N_("All Files"), "*"}}, "haba");
             if (!p) return false;
             path = *p;
         }
         HabaParser parser;
         HabaData data = parser.parse(presentation->rawText());
         data.script = presentation->scriptText();
-        std::ofstream f(fs::u8path(path), std::ios::binary | std::ios::trunc);
-        if (!f) { message(win.get(), "Save Failed", path, Buttons::Ok, Icon::Error); return false; }
-        f << parser.build(data);
+        if (hasExtension(path, ".habad")) {
+            try {
+                writeHabad(path, HabadKind::Presentation, parser.build(data));
+            } catch (const std::exception& e) {
+                message(win.get(), "Save Failed", e.what(), Buttons::Ok, Icon::Error);
+                return false;
+            }
+        } else {
+            std::ofstream f(fs::u8path(path), std::ios::binary | std::ios::trunc);
+            if (!f) { message(win.get(), "Save Failed", path, Buttons::Ok, Icon::Error); return false; }
+            f << parser.build(data);
+        }
         currentFile = path;
         updateTitle();
         return true;
     }
 
-    bool confirmExit() { return !graphics || graphics->confirmClose(); }
+    bool confirmExit() { return (!graphics || graphics->confirmClose()) && (!context || context->confirmClose()); }
 
     GraphicsView* activeGraphics(const char* feature) {
         if (graphicsActive && graphics) return graphics;
@@ -406,15 +519,18 @@ public:
     }
 
     void undo() {
-        if (graphicsActive && graphics) graphics->undo();
+        if (contextActive) context->undo();
+        else if (graphicsActive && graphics) graphics->undo();
         else presentation->undo();
     }
     void redo() {
-        if (graphicsActive && graphics) graphics->redo();
+        if (contextActive) context->redo();
+        else if (graphicsActive && graphics) graphics->redo();
         else presentation->redo();
     }
 
     void find() {
+        if (contextActive) { context->showFind(false); return; }
         showWorkspace(false);
         if (auto t = promptText(win.get(), "Find...", "Find...", "")) {
             if (!presentation->find(*t)) message(win.get(), "Find...", T("Text not found."));
@@ -481,8 +597,13 @@ public:
             graphics->setSelectedId(sel);
             graphics->refreshPanels();
         }
+        if (context) {
+            ContextView::State s = context->release();
+            delete context;
+            context = makeContext(std::move(s));
+        }
         buildMenu();
-        showWorkspace(graphicsActive);
+        showWorkspace(graphicsActive, contextActive);
     }
 
     // ---------------------------------------------------------------- presentation tools
@@ -543,6 +664,7 @@ public:
     }
 
     std::string activePath() const {
+        if (contextActive) return context->path();
         if (graphicsActive && graphics) return graphics->session().path;
         return currentFile;
     }
@@ -613,7 +735,9 @@ public:
 
     void documentInfo() {
         std::string body;
-        if (graphicsActive && graphics) {
+        if (contextActive) {
+            body = context->info();
+        } else if (graphicsActive && graphics) {
             HgDoc* d = graphics->session().doc();
             int n = hg_doc_info_json(d, nullptr, 0);
             std::string json(static_cast<size_t>(std::max(0, n)) + 1, '\0');
@@ -643,6 +767,10 @@ public:
     }
 
     void shutdown() {
+        delete context;
+        context = nullptr;
+        contextActive = false;
+        library.reset();
         delete graphics;
         graphics = nullptr;
         destroyModelessWindows();
@@ -662,6 +790,10 @@ void EditorApp::create() {
 
 Window* EditorApp::window() const { return impl_->win.get(); }
 bool EditorApp::openPath(const std::string& path) { return impl_->openPath(path); }
+bool EditorApp::openInContext(const std::string& path) { return impl_->openContextPath(path); }
+void EditorApp::offerPageStore() { impl_->offerPageStore(); }
+void EditorApp::setPageLibrary(std::unique_ptr<PageLibrary> l) { impl_->library = std::move(l); }
+ContextView* EditorApp::context() const { return impl_->contextActive ? impl_->context : nullptr; }
 bool EditorApp::graphicsActive() const { return impl_->graphicsActive; }
 Session* EditorApp::session() const { return impl_->graphics ? &impl_->graphics->session() : nullptr; }
 PresentationView* EditorApp::presentation() const { return impl_->presentation; }
@@ -699,18 +831,31 @@ bool EditorApp::runMenuItem(const std::string& englishMenu, const std::string& e
 
 namespace {
 void printUsage() {
-    std::cout << "Usage: gui_editor [file.haba | file.habab]\n"
-                 "The QuantaHaba editor: presentations, 2D, 3D and animation.\n"
+    std::cout << "Usage: gui_editor [file.haba | file.habad | file.habab]\n"
+                 "       gui_editor --context [file.txt]   open a (large) text document in the context editor\n"
+                 "       gui_editor --install-tissdb       install TissDB, where the context editor keeps its pages\n"
+                 "The QuantaHaba editor: presentations, large text documents, 2D, 3D and animation.\n"
                  "Environment: HABA_UI_HEADLESS=1 runs without a display (smoke tests).\n";
 }
 }  // namespace
 
 int runEditor(int argc, char** argv) {
     std::string fileArg;
+    bool inContext = false;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "-h" || a == "--help") { printUsage(); return 0; }
         if (a == "--version") { std::cout << "Haba Editor 1.0.0 (" << hg_version() << ")\n"; return 0; }
+        if (a == "--install-tissdb") {
+            try {
+                TissDbConnector(TissDbOptions::fromEnvironment(configDirectory(), exeDirectory())).install([](const std::string& l) { std::cout << l << std::endl; });
+                return 0;
+            } catch (const std::exception& e) {
+                std::cerr << "haba-editor: " << e.what() << "\n";
+                return 1;
+            }
+        }
+        if (a == "--context") { inContext = true; continue; }
         if (fileArg.empty()) fileArg = a;
     }
 
@@ -731,16 +876,18 @@ int runEditor(int argc, char** argv) {
     app.window()->show();
     if (!fileArg.empty()) {
         std::error_code ec;
-        if (fs::exists(fs::u8path(fileArg), ec)) app.openPath(fileArg);
+        if (fs::exists(fs::u8path(fileArg), ec)) inContext ? app.openInContext(fileArg) : app.openPath(fileArg);
         else message(app.window(), "File Not Found", format(tr("The specified file does not exist: {path}"), {{"path", fileArg}}),
                      Buttons::Ok, Icon::Warning);
     }
+    if (inContext && !app.context()) app.runMenuItem("View", "Context Editor (Large Documents)");
     if (const char* smoke = std::getenv("HABA_UI_SMOKE_EXIT")) {  // tests: quit after N loop iterations
         int n = std::atoi(smoke);
         for (int i = 0; i < n && Application::instance().step(0); ++i) {}
         app.shutdown();
         return 0;
     }
+    Application::instance().post([&app] { app.offerPageStore(); });
     Application::instance().run();
     app.shutdown();
     return 0;

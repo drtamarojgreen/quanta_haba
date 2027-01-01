@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace haba {
@@ -16,7 +17,7 @@ enum Key : int {
     KeyNone = 0,
     KeyLeft = 0x10000, KeyRight, KeyUp, KeyDown, KeyHome, KeyEnd, KeyPageUp, KeyPageDown,
     KeyBackspace, KeyDelete, KeyReturn, KeyEscape, KeyTab, KeyF1, KeyF2, KeyF3, KeyF4, KeyF5,
-    KeyF6, KeyF7, KeyF8, KeyF9, KeyF10, KeyF11, KeyF12,
+    KeyF6, KeyF7, KeyF8, KeyF9, KeyF10, KeyF11, KeyF12, KeyInsert,
 };
 
 enum class Cursor { Arrow, IBeam, Cross, SizeWE, Hand };
@@ -25,10 +26,15 @@ struct FontSpec {
     int size = 13;  // pixels
     bool bold = false;
     bool mono = false;
+    bool italic = false;
+    uint16_t family = 0;  // fontFamily("DejaVu Serif"); 0: the font of the interface
     bool operator<(const FontSpec& o) const {
-        return size != o.size ? size < o.size : bold != o.bold ? bold < o.bold : mono < o.mono;
+        return std::tie(size, bold, mono, italic, family) < std::tie(o.size, o.bold, o.mono, o.italic, o.family);
     }
 };
+// Numbers for font names, so that a FontSpec stays small.
+uint16_t fontFamily(const std::string& name);
+const std::string& fontFamilyName(uint16_t family);
 
 struct Glyph {
     int width = 0, height = 0;  // bitmap size
@@ -47,6 +53,7 @@ public:
     virtual ~TextRasterizer() = default;
     virtual FontMetrics metrics(const FontSpec& f) = 0;
     virtual Glyph glyph(const FontSpec& f, uint32_t codepoint) = 0;
+    virtual std::vector<std::string> families() { return {}; }  // installed fonts, sorted
 };
 
 class WindowEvents {

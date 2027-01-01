@@ -78,6 +78,7 @@ int translateKey(NSEvent* e) {
         case NSPageUpFunctionKey: return KeyPageUp;
         case NSPageDownFunctionKey: return KeyPageDown;
         case NSDeleteFunctionKey: return KeyDelete;
+        case NSInsertFunctionKey: case NSHelpFunctionKey: return KeyInsert;  // the same key on PC and Apple keyboards
         case 0x7f: case 0x08: return KeyBackspace;
         case '\r': case 0x03: return KeyReturn;
         case 0x1b: return KeyEscape;
@@ -175,12 +176,28 @@ public:
         return g;
     }
 
+    std::vector<std::string> families() override {
+        std::vector<std::string> out;
+        for (NSString* name in [[NSFontManager sharedFontManager] availableFontFamilies])
+            if (![name hasPrefix:@"."]) out.push_back([name UTF8String]);
+        std::sort(out.begin(), out.end());
+        return out;
+    }
+
 private:
     CTFontRef base(const FontSpec& f) {
         auto it = fonts_.find(f);
         if (it != fonts_.end()) return it->second;
         CTFontRef font = nullptr;
-        if (f.mono) {
+        if (f.family) {
+            NSFontTraitMask traits = (f.bold ? NSBoldFontMask : 0) | (f.italic ? NSItalicFontMask : 0);
+            NSString* name = [NSString stringWithUTF8String:fontFamilyName(f.family).c_str()];
+            NSFont* chosen = [[NSFontManager sharedFontManager] fontWithFamily:name traits:traits weight:(f.bold ? 9 : 5) size:f.size];
+            if (!chosen) chosen = [[NSFontManager sharedFontManager] fontWithFamily:name traits:0 weight:5 size:f.size];
+            if (chosen) font = static_cast<CTFontRef>(CFBridgingRetain(chosen));
+        }
+        if (font) {
+        } else if (f.mono) {
             font = CTFontCreateWithName(CFSTR("Menlo"), f.size, nullptr);
         } else {
             NSFont* sys = f.bold ? [NSFont boldSystemFontOfSize:f.size] : [NSFont systemFontOfSize:f.size];
@@ -189,6 +206,10 @@ private:
         if (f.bold && f.mono && font) {
             CTFontRef b = CTFontCreateCopyWithSymbolicTraits(font, 0, nullptr, kCTFontBoldTrait, kCTFontBoldTrait);
             if (b) { CFRelease(font); font = b; }
+        }
+        if (f.italic && !f.family && font) {
+            CTFontRef i = CTFontCreateCopyWithSymbolicTraits(font, 0, nullptr, kCTFontItalicTrait, kCTFontItalicTrait);
+            if (i) { CFRelease(font); font = i; }
         }
         if (!font) font = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, f.size, nullptr);
         fonts_[f] = font;

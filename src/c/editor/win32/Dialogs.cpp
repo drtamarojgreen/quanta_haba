@@ -17,7 +17,7 @@ HWND enterEdit(HWND parent, int id);
 
 const std::vector<std::pair<const char*, const char*>> kDocumentKinds = {
     {"presentation", N_("Presentation")}, {"2d", N_("2D Graphics")}, {"3d", N_("3D Model")},
-    {"anim2d", N_("2D Animation")}, {"anim3d", N_("3D Animation")},
+    {"anim2d", N_("2D Animation")}, {"anim3d", N_("3D Animation")}, {"text", N_("Large Text Document")},
 };
 
 namespace {
@@ -27,6 +27,7 @@ const char* kDescriptions[] = {
     N_("Modeling, sculpting and rendering of 3D scenes (.habab)."),
     N_("Keyframed 2D vector animation with onion skinning (.habab)."),
     N_("Keyframed 3D scene animation, ray-traced frame export (.habab)."),
+    N_("Plain text of any size in the context editor, with spelling, find and replace."),
 };
 }  // namespace
 
@@ -36,7 +37,7 @@ std::optional<std::string> askNewDocumentKind(HWND owner, const std::string& ini
     std::vector<HWND> radios;
     int choice = 0;
     for (size_t i = 0; i < kDocumentKinds.size(); ++i) if (initial == kDocumentKinds[i].first) choice = static_cast<int>(i);
-    HWND dlg = createDialogWindow(owner, T("New Document"), 560, 380,
+    HWND dlg = createDialogWindow(owner, T("New Document"), 560, 436,
         [&](HWND h, UINT msg, WPARAM wp, LPARAM, LRESULT&) -> bool {
             if (msg == WM_COMMAND) {
                 int id = LOWORD(wp);
@@ -49,7 +50,7 @@ std::optional<std::string> askNewDocumentKind(HWND owner, const std::string& ini
                 if (id == IDOK) { result = kDocumentKinds[choice].first; DestroyWindow(h); return true; }
                 if (id == IDCANCEL) { DestroyWindow(h); return true; }
             }
-            if (msg == WM_KEYDOWN && wp >= '1' && wp <= '5') {
+            if (msg == WM_KEYDOWN && wp >= '1' && wp <= '6') {
                 SendMessageW(h, WM_COMMAND, 100 + static_cast<int>(wp - '1'), 0);
                 return true;
             }

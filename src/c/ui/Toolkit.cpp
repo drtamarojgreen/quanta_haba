@@ -407,20 +407,24 @@ void Application::removeTimer(int id) {
 
 void Application::post(std::function<void()> fn) { posted_.push_back(std::move(fn)); }
 
-bool Application::step(int maxWait) {
-    if (quit_) return false;
-    // Paint first so the UI reflects the last events before we wait again.
+void Application::paintWindows() {
     for (Window* w : std::vector<Window*>(Window::all()))
         if (w->isOpen() && w->dirty()) w->paintNow();
+}
+
+int Application::nextDue() const {
+    if (!posted_.empty()) return 0;
     double t = now();
-    int wait = maxWait;
+    int wait = -1;
     for (auto& tm : timers_) {
         int ms = std::max(0, static_cast<int>((tm.due - t) * 1000));
         wait = wait < 0 ? ms : std::min(wait, ms);
     }
-    if (!posted_.empty()) wait = 0;
-    if (!Platform::instance().pump(wait)) { quit_ = true; return false; }
-    t = now();
+    return wait;
+}
+
+void Application::runDue() {
+    double t = now();
     std::vector<int> due;
     for (auto& tm : timers_) if (tm.due <= t) due.push_back(tm.id);
     for (int id : due) {
@@ -435,7 +439,23 @@ bool Application::step(int maxWait) {
     auto posted = std::move(posted_);
     posted_.clear();
     for (auto& f : posted) f();
+}
+
+bool Application::step(int maxWait) {
+    if (quit_) return false;
+    // Paint first so the UI reflects the last events before we wait again.
+    paintWindows();
+    int due = nextDue();
+    int wait = maxWait < 0 ? due : due < 0 ? maxWait : std::min(maxWait, due);
+    if (!Platform::instance().pump(wait)) { quit_ = true; return false; }
+    runDue();
     return !quit_;
+}
+
+int Application::process() {
+    runDue();
+    paintWindows();
+    return nextDue();
 }
 
 int Application::run() {

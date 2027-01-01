@@ -6,7 +6,7 @@
     Installs the C++ Haba Editor (gui_editor.exe, the default editor), the habab-tool /
     haba-converter command-line tools and the shared translation catalogs. The Python/Tk editor
     is optional: pass -WithPython to also install it (with its own virtual environment, needs
-    Python 3.8+ with Tk). Adds Start-menu shortcuts and associates .haba/.habab files with the
+    Python 3.8+ with Tk). Adds Start-menu shortcuts and associates .haba/.habad/.habab files with the
     C++ editor for the current user. Re-running upgrades in place.
 
     The binaries come from an existing build (src\c\build-win from `make build-win`, or a native
@@ -117,6 +117,11 @@ function Invoke-NativeBuild {
     Invoke-Action "cmake --build $build --config Release" {
         & cmake --build $build --config Release --target gui_editor habab-tool haba-converter habagfx
         if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
+        # Only there when a quanta_tissu checkout was found; the editor also works without it.
+        if (Select-String -LiteralPath (Join-Path $build 'CMakeCache.txt') -Pattern '^HABA_TISSDB:BOOL=ON' -Quiet) {
+            & cmake --build $build --config Release --target tissdb
+            if ($LASTEXITCODE -ne 0) { Write-Warn2 'TissDB could not be built; the editor will ask where to install it from.' }
+        }
     }
 }
 
@@ -162,6 +167,14 @@ function Install-Files($Payload, [string]$Root) {
         $dst = Join-Path $bin 'help'
         if (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Recurse -Force }
         Copy-Item -LiteralPath $help -Destination $dst -Recurse -Force
+    }
+    # TissDB, where the context editor keeps its pages: built with the editor if a quanta_tissu checkout
+    # was found. Otherwise the editor asks where to install it from.
+    $tissdb = Join-Path $Payload.Dir 'tissdb.exe'
+    if (Test-Path -LiteralPath $tissdb) {
+        Invoke-Action "copy tissdb.exe" { Copy-Item -LiteralPath $tissdb -Destination $bin -Force }
+    } else {
+        Write-Info 'TissDB is not part of this build; the editor will ask where to install it from (building it needs g++ from MinGW-w64).'
     }
     Invoke-Action "copy demo.haba" { Copy-Item -LiteralPath (Join-Path $RepoRoot 'demo.haba') -Destination $Root -Force }
     Invoke-Action "write $MarkerName" {
@@ -275,11 +288,12 @@ function Install-Shortcuts([string]$Root, [bool]$HasPython) {
 # Per-user file associations (HKCU\Software\Classes) - no administrator rights needed.
 $Associations = @(
     @{ Ext = '.haba';  ProgId = 'QuantaHaba.Presentation'; Description = 'Haba Presentation' },
+    @{ Ext = '.habad'; ProgId = 'QuantaHaba.Document';     Description = 'Haba Binary Document' },
     @{ Ext = '.habab'; ProgId = 'QuantaHaba.Graphics';     Description = 'Haba Graphics Document' }
 )
 
 function Install-FileAssociations([string]$Root) {
-    Write-Step 'Associating .haba and .habab files with the editor (current user)'
+    Write-Step 'Associating .haba, .habad and .habab files with the editor (current user)'
     $exe = Join-Path $Root 'bin\gui_editor.exe'
     foreach ($a in $Associations) {
         Invoke-Action "HKCU:\Software\Classes\$($a.Ext) -> $($a.ProgId)" {

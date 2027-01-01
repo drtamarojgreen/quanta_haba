@@ -6,6 +6,10 @@
 
 namespace haba {
 
+// Lists kept as one setting, separated by spaces.
+std::string joinWords(const std::vector<std::string>& words);
+std::vector<std::string> splitWords(const std::string& text);
+
 std::string configDirectory();  // QUANTA_HABA_CONFIG_DIR or <home>/.quanta_haba
 
 class Settings {
@@ -17,6 +21,10 @@ public:
     std::string language() const;  // always a valid language code
     void setTheme(const std::string& key);
     void setLanguage(const std::string& code);
+
+    // Other preferences (text), "" when not set.
+    std::string value(const std::string& key) const;
+    void setValue(const std::string& key, const std::string& text);
 
     bool load();
     bool save() const;  // atomic; preserves keys written by other tools

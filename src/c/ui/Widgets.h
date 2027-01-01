@@ -8,6 +8,12 @@
 namespace haba {
 namespace ui {
 
+const int kScrollbarWidth = 16;
+// `position`: 0 at the top to 1 at the bottom; `shown`: how much of the whole is visible, 1: all of it (no handle).
+void drawScrollbar(Painter& p, const Rect& track, double position, double shown);
+// The position for a mouse at y.
+double scrollbarPosition(int y, const Rect& track, double shown);
+
 class Label : public Widget {
 public:
     Label(Widget* parent, const std::string& text, const std::string& role = "");
@@ -31,6 +37,7 @@ public:
     const std::string& text() const { return text_; }
     void setChecked(bool c) { if (c != checked_) { checked_ = c; update(); } }
     bool checked() const { return checked_; }
+    bool bold = false, italic = false, underline = false;  // of the text
     void setSwatch(Color c) { swatch_ = c; update(); }
     Color swatchColor() const { return swatch_; }
     int preferredWidth() const;
@@ -89,6 +96,13 @@ struct LineStyle {
     bool custom = false;
 };
 
+// Overwrite mode of all multi-line text boxes: typed characters replace the ones at the caret, which is then a
+// block over the next one. The Insert key switches it.
+bool overwriteMode();
+void setOverwriteMode(bool on);
+// Bytes of text[at...] that typing `typed` there replaces: as many characters, but never the line break.
+size_t overwrittenLength(const std::string& text, size_t at, const std::string& typed);
+
 class TextEdit : public Widget {
 public:
     explicit TextEdit(Widget* parent, bool mono = true);
@@ -113,7 +127,7 @@ public:
     bool key(int k, Mods m) override;
     bool claimsKey(int k, Mods m) const override;
     bool textInput(const std::string& t) override;
-    Cursor cursor(int x, int) const override { return x > width() - 14 ? Cursor::Arrow : Cursor::IBeam; }
+    Cursor cursor(int x, int) const override { return x > width() - kScrollbarWidth - 2 ? Cursor::Arrow : Cursor::IBeam; }
 
 private:
     struct Pos { size_t line = 0, col = 0; };
@@ -168,18 +182,28 @@ private:
     bool dragBar_ = false;
 };
 
+// Opens a box with the items: a scrollbar when there are many, typed letters find one.
 class ComboBox : public Widget {
 public:
     explicit ComboBox(Widget* parent, const std::vector<std::string>& items = {});
     void setItems(const std::vector<std::string>& items) { items_ = items; update(); }
+    const std::vector<std::string>& items() const { return items_; }
+    // Favorites: a star beside every item from `firstFavorite` on; starred ones are also listed at the top.
+    bool useFavorites = false;
+    int firstFavorite = 0;
+    std::vector<std::string> favorites;
+    std::string favoritesTitle, othersTitle;
+    std::function<void()> onFavorites;  // the user changed them
+    std::function<void()> onOpen;       // before the box opens: last chance for setItems()
     void setCurrent(int i) { current_ = i; update(); }
     int current() const { return current_; }
     std::function<void(int)> onChange;
     void paint(Painter& p) override;
     bool mouseDown(const MouseEvent& e) override;
     bool key(int k, Mods m) override;
-    bool claimsKey(int k, Mods) const override { return k == KeyUp || k == KeyDown; }
+    bool claimsKey(int k, Mods m) const override { return k == KeyUp || k == KeyDown || (k == ' ' && !m.ctrl); }
     FontSpec font;
+    void open();
 private:
     void choose(int i);
     std::vector<std::string> items_;

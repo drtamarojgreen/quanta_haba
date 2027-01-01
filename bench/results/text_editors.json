@@ -1,0 +1,356 @@
+{
+ "date": "2027-01-01",
+ "runs": 3,
+ "limit": 300,
+ "documents": {
+  "1mb": {
+   "bytes": 1000428,
+   "lines": 4968,
+   "matches": 687
+  },
+  "10mb": {
+   "bytes": 10000467,
+   "lines": 49606,
+   "matches": 6694
+  },
+  "50mb": {
+   "bytes": 50000607,
+   "lines": 247916,
+   "matches": 33854
+  }
+ },
+ "results": {
+  "1mb": {
+   "haba": {
+    "visible": 120.9,
+    "loaded": 179.1,
+    "end": 14.8,
+    "find": 14.7,
+    "replace": 394.1,
+    "save": 276.6,
+    "typing_start": {
+     "median": 4.6,
+     "p95": 5.4,
+     "max": 5.8
+    },
+    "typing_end": {
+     "median": 4.3,
+     "p95": 4.9,
+     "max": 5.0
+    },
+    "memory": 36.3,
+    "memory_tissdb": 4.2,
+    "memory_after": 35.4,
+    "memory_after_tissdb": 5.9,
+    "background": false,
+    "runs": 3,
+    "verified": true,
+    "stopped": null
+   },
+   "writer": {
+    "visible": 4380.7,
+    "loaded": 9068.8,
+    "end": 21.7,
+    "find": 375.6,
+    "replace": 850.6,
+    "save": 360.6,
+    "typing_start": {
+     "median": 2.9,
+     "p95": 14.9,
+     "max": 41.6
+    },
+    "typing_end": {
+     "median": 2.8,
+     "p95": 14.2,
+     "max": 15.5
+    },
+    "memory": 266.2,
+    "memory_tissdb": 0,
+    "memory_after": 272.8,
+    "memory_after_tissdb": 0,
+    "background": false,
+    "runs": 3,
+    "verified": true,
+    "stopped": null
+   },
+   "gnome": {
+    "visible": 2153.7,
+    "loaded": 24238.4,
+    "end": 25.1,
+    "find": 24.8,
+    "replace": 7133.5,
+    "save": 107.0,
+    "typing_start": {
+     "median": 6.5,
+     "p95": 131.0,
+     "max": 132.2
+    },
+    "typing_end": {
+     "median": 6.1,
+     "p95": 26.1,
+     "max": 131.7
+    },
+    "memory": 247.6,
+    "memory_tissdb": 0,
+    "memory_after": 258.1,
+    "memory_after_tissdb": 0,
+    "background": false,
+    "runs": 3,
+    "verified": true,
+    "stopped": null
+   },
+   "emacs": {
+    "visible": 431.3,
+    "loaded": 936.4,
+    "end": 198.5,
+    "find": 148.6,
+    "replace": 179.3,
+    "save": 189.3,
+    "typing_start": {
+     "median": 6.3,
+     "p95": 56.1,
+     "max": 90.6
+    },
+    "typing_end": {
+     "median": 6.4,
+     "p95": 32.6,
+     "max": 51.8
+    },
+    "memory": 107.7,
+    "memory_tissdb": 0,
+    "memory_after": 108.3,
+    "memory_after_tissdb": 0,
+    "background": false,
+    "runs": 3,
+    "verified": true,
+    "stopped": null
+   }
+  },
+  "10mb": {
+   "haba": {
+    "visible": 119.7,
+    "loaded": 642.7,
+    "end": 14.7,
+    "find": 14.9,
+    "replace": 2058.8,
+    "save": 847.1,
+    "typing_start": {
+     "median": 4.7,
+     "p95": 5.5,
+     "max": 6.2
+    },
+    "typing_end": {
+     "median": 4.4,
+     "p95": 5.3,
+     "max": 5.3
+    },
+    "memory": 48.3,
+    "memory_tissdb": 15.7,
+    "memory_after": 51.0,
+    "memory_after_tissdb": 20.7,
+    "background": false,
+    "runs": 3,
+    "verified": true,
+    "stopped": null
+   },
+   "writer": {
+    "visible": 4834.0,
+    "loaded": 54122.9,
+    "end": 23.0,
+    "find": 547.7,
+    "replace": 11156.4,
+    "save": 497.0,
+    "typing_start": {
+     "median": 7.9,
+     "p95": 26.8,
+     "max": 58.4
+    },
+    "typing_end": {
+     "median": 3.8,
+     "p95": 21.9,
+     "max": 24.2
+    },
+    "memory": 406.0,
+    "memory_tissdb": 0,
+    "memory_after": 429.7,
+    "memory_after_tissdb": 0,
+    "background": false,
+    "runs": 3,
+    "verified": true,
+    "stopped": null
+   },
+   "gnome": {
+    "visible": 2279.2,
+    "loaded": 13116.0,
+    "end": 25.4,
+    "find": 15.1,
+    "replace": 4469.1,
+    "save": 450.1,
+    "typing_start": {
+     "median": 6.6,
+     "p95": 27.8,
+     "max": 29.8
+    },
+    "typing_end": {
+     "median": 6.4,
+     "p95": 24.0,
+     "max": 27.1
+    },
+    "memory": 263.2,
+    "memory_tissdb": 0,
+    "memory_after": 297.8,
+    "memory_after_tissdb": 0,
+    "background": false,
+    "runs": 3,
+    "verified": true,
+    "stopped": null
+   },
+   "emacs": {
+    "visible": 534.9,
+    "loaded": 1032.9,
+    "end": 580.9,
+    "find": 147.9,
+    "replace": 616.4,
+    "save": 210.6,
+    "typing_start": {
+     "median": 6.7,
+     "p95": 61.7,
+     "max": 90.2
+    },
+    "typing_end": {
+     "median": 6.8,
+     "p95": 32.7,
+     "max": 53.0
+    },
+    "memory": 116.4,
+    "memory_tissdb": 0,
+    "memory_after": 118.2,
+    "memory_after_tissdb": 0,
+    "background": false,
+    "runs": 3,
+    "verified": true,
+    "stopped": null
+   }
+  },
+  "50mb": {
+   "haba": {
+    "visible": 130.3,
+    "loaded": 2660.0,
+    "end": 15.0,
+    "find": 14.6,
+    "replace": 9404.1,
+    "save": 3332.5,
+    "typing_start": {
+     "median": 4.5,
+     "p95": 5.3,
+     "max": 6.8
+    },
+    "typing_end": {
+     "median": 3.9,
+     "p95": 4.4,
+     "max": 4.8
+    },
+    "memory": 96.4,
+    "memory_tissdb": 61.6,
+    "memory_after": 102.7,
+    "memory_after_tissdb": 69.2,
+    "background": false,
+    "runs": 1,
+    "verified": true,
+    "stopped": null
+   },
+   "writer": {
+    "visible": 6428.5,
+    "end": 110.1,
+    "typing_start": {
+     "median": 100.4,
+     "p95": 149.9,
+     "max": 184.1
+    },
+    "memory": 696.5,
+    "memory_tissdb": 0,
+    "memory_stopped": 720.4,
+    "memory_stopped_tissdb": 0,
+    "background": true,
+    "runs": 1,
+    "verified": false,
+    "stopped": "typing_end"
+   },
+   "gnome": {
+    "visible": 2187.2,
+    "loaded": 55541.6,
+    "end": 25.7,
+    "find": 14.5,
+    "replace": 21640.3,
+    "save": 1961.9,
+    "typing_start": {
+     "median": 6.2,
+     "p95": 24.9,
+     "max": 32.3
+    },
+    "typing_end": {
+     "median": 6.1,
+     "p95": 15.4,
+     "max": 30.1
+    },
+    "memory": 342.5,
+    "memory_tissdb": 0,
+    "memory_after": 463.0,
+    "memory_after_tissdb": 0,
+    "background": false,
+    "runs": 1,
+    "verified": true,
+    "stopped": null
+   },
+   "emacs": {
+    "visible": 796.0,
+    "loaded": 1299.9,
+    "end": 885.0,
+    "find": 148.1,
+    "replace": 1218.5,
+    "save": 281.3,
+    "typing_start": {
+     "median": 6.8,
+     "p95": 57.5,
+     "max": 98.7
+    },
+    "typing_end": {
+     "median": 6.8,
+     "p95": 36.4,
+     "max": 47.6
+    },
+    "memory": 154.4,
+    "memory_tissdb": 0,
+    "memory_after": 163.1,
+    "memory_after_tissdb": 0,
+    "background": false,
+    "runs": 1,
+    "verified": true,
+    "stopped": null
+   }
+  }
+ },
+ "system": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.60GHz",
+  "cpus": 16,
+  "os": "Linux-6.18.44-fc-v5701-x86_64-with-glibc2.39"
+ },
+ "editors": {
+  "haba": {
+   "title": "Haba context editor",
+   "version": "this repository"
+  },
+  "writer": {
+   "title": "LibreOffice Writer",
+   "version": "26.2.5.2"
+  },
+  "gnome": {
+   "title": "GNOME Text Editor",
+   "version": "46.3"
+  },
+  "emacs": {
+   "title": "GNU Emacs",
+   "version": "30.2"
+  }
+ }
+}
